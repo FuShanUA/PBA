@@ -63,6 +63,14 @@ FIXTURE_SENTENCE = re.compile(
     r"^(?:hello world\. the quick brown fox jumps over the fence\.|hello world! how are you\? have a nice day\.|this is a test\. another test\? yes, another test!)$",
     re.IGNORECASE,
 )
+FIXTURE_HELLO_WORLD = re.compile(r"^[\[\s]*hello world\b", re.IGNORECASE)
+BOOLEAN_EXPRESSION_FIXTURE = re.compile(r"=\s*(?:TRUE|FALSE)\s*$")
+ERROR_MESSAGE_LITERAL = re.compile(
+    r"(?:^AADToken:|HTTP response:\s*\d{3}|,\s*\d{3},\s*(?:HEAD|GET|POST|PUT|DELETE|PATCH)\s*$)"
+)
+MARKDOWN_TABLE_NUMERIC = re.compile(
+    r"^\|\s*[\w -]+\s*\|\s*\n\|\s*[-: ]+\s*\|(?:\s*\n\|\s*[\d.,\s-]+\s*\|)+\s*\|?\s*$"
+)
 CONSTANT_SLASH_LIST = re.compile(
     r"^[A-Z][A-Z0-9_]*(?:\s*/\s*[A-Z][A-Z0-9_]*)+$"
 )
@@ -96,6 +104,10 @@ def should_skip_text(text):
         or TYPE_UNION.match(text.strip())
         or MARKDOWN_TABLE_FRAGMENT.match(text.strip())
         or FIXTURE_SENTENCE.match(text.strip())
+        or FIXTURE_HELLO_WORLD.match(text.strip())
+        or BOOLEAN_EXPRESSION_FIXTURE.search(text)
+        or ERROR_MESSAGE_LITERAL.search(text)
+        or MARKDOWN_TABLE_NUMERIC.match(text.strip())
         or CONSTANT_SLASH_LIST.match(text.strip())
         or REPEATED_TOKEN_SEQUENCE.match(text.strip())
         or NUMERIC_VALUE.match(text)

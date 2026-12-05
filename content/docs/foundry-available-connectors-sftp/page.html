@@ -144,16 +144,16 @@ jschLogMessage: Remote version string: &lt;value identifying the type of server&
 </span><span class="react-syntax-highlighter-line-number">57
 </span><span class="react-syntax-highlighter-line-number">58
 </span><span class="react-syntax-highlighter-line-number">59
-</span></code><code class="language-python" style="white-space:pre;text-align:left;word-spacing:normal;word-break:normal;word-wrap:normal;color:#c3cee3;background:#263238;font-family:'SF Mono', Menlo, Consolas, Monaco, Inconsolata, 'Fira Mono', 'Droid Sans Mono', 'Source Code Pro', monospace;font-size:14px;line-height:1.5em;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-hyphens:none;-moz-hyphens:none;-ms-hyphens:none;hyphens:none">from transforms.api import Output, Input, TransformOutput, TransformInput, transform
+</span></code><code class="language-python" style="white-space:pre;text-align:left;word-spacing:normal;word-break:normal;word-wrap:normal;color:#c3cee3;background:#263238;font-family:'SF Mono', Menlo, Consolas, Monaco, Inconsolata, 'Fira Mono', 'Droid Sans Mono', 'Source Code Pro', monospace;font-size:14px;line-height:1.5em;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-hyphens:none;-moz-hyphens:none;-ms-hyphens:none;hyphens:none">from transforms.api import Output, Input, LightweightOutput, LightweightInput, transform
 from transforms.external.systems import external_systems, Source, ResolvedSource
-import pandas as pd
+import polars as pl
 import paramiko
 import io
 
 @external_systems(
     sftp_source=Source("&lt;source_rid&gt;")
 )
-@transform(
+@transform.using(
     output_file=Output(
         "&lt;output_dataset_rid&gt;"
     ),
@@ -161,8 +161,8 @@ import io
 )
 def compute(
     sftp_source: ResolvedSource,
-    output_file: TransformOutput,
-    xlsx_files: TransformInput, # input dataset containing a list of xlsx files
+    output_file: LightweightOutput,
+    xlsx_files: LightweightInput, # input dataset containing a list of xlsx files
 ) -&gt; None:
 
     # 1. SFTP connection setup
@@ -192,8 +192,8 @@ def compute(
                 remote_file.write(fileobj.read())  # Write bytes directly
             remote_paths.append({"file_name": f.path, "remote_path": remote_path}) # record mapping of file name to uploaded path
 
-    # 5. Return dataset of remote paths
-    output_file.write_pandas(pd.DataFrame.from_records(remote_paths))
+    # 5. Write dataset of remote paths
+    output_file.write_table(pl.DataFrame(remote_paths))
 
 
 def get_remote_path(file_path):

@@ -291,12 +291,13 @@ rewritePaths:
 </span><span class="react-syntax-highlighter-line-number">75
 </span><span class="react-syntax-highlighter-line-number">76
 </span><span class="react-syntax-highlighter-line-number">77
+</span><span class="react-syntax-highlighter-line-number">78
 </span></code><code class="language-python" style="white-space:pre;text-align:left;word-spacing:normal;word-break:normal;word-wrap:normal;color:#c3cee3;background:#263238;font-family:'SF Mono', Menlo, Consolas, Monaco, Inconsolata, 'Fira Mono', 'Droid Sans Mono', 'Source Code Pro', monospace;font-size:14px;line-height:1.5em;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-hyphens:none;-moz-hyphens:none;-ms-hyphens:none;hyphens:none"># This example shows how to export a list of datasets to an S3 bucket using your AWS session credentials.
 # For each exported dataset, an output log containing the dataset's RID, export timestamp, number of exported
 # files, and S3 destination path will be generated.
 
-from pyspark.sql import functions as F, types as T
-from transforms.api import Input, Output, transform, Transform
+import polars as pl
+from transforms.api import Input, Output, transform, Transform, LightweightInput, LightweightOutput
 from transforms.external.systems import external_systems, Source
 from typing import List
 from datetime import datetime
@@ -319,11 +320,11 @@ DATASET_RID = "&lt;dataset_rid&gt;"
 @external_systems(
     s3_source=Source(S3_SOURCE_RID)
 )
-@transform(
+@transform.using(
     export_log=Output(f"{LOG_OUTPUT_PATH}/export_{DATASET_RID}_log"),
     input_dataset=Input(f"{DATASET_RID}")
 )
-def compute_function(ctx, input_dataset, s3_source, export_log):
+def compute_function(input_dataset: LightweightInput, s3_source, export_log: LightweightOutput):
     # 1. Retrieve credentials for the S3 bucket
     refreshable_creds = s3_source.get_session_credentials()
     creds = refreshable_creds.get()
@@ -339,6 +340,7 @@ def compute_function(ctx, input_dataset, s3_source, export_log):
         "s3",
         aws_access_key_id=creds.access_key_id,
         aws_secret_access_key=creds.secret_access_key,
+        aws_session_token=creds.session_token,
         region_name=S3_BUCKET_REGION,
         endpoint_url=S3_ENDPOINT_URL,
     )
@@ -355,19 +357,19 @@ def compute_function(ctx, input_dataset, s3_source, export_log):
             raise
 
     # 4. Write dataset files to S3
-    result = input_dataset.filesystem().files()
-    result.foreach(write_file)
+    files = list(input_dataset.filesystem().ls())
+    for file_status in files:
+        write_file(file_status)
 
-    # 5. Define output export log schema
-    schema = T.StructType([
-        T.StructField("dataset_rid", T.StringType(), False),
-        T.StructField("export_timestamp", T.TimestampType(), False),
-        T.StructField("files_uploaded", T.IntegerType(), False),
-        T.StructField("s3_dest_path", T.StringType(), False)
-    ])
-    file_count = result.count()
-    output_df = ctx.spark_session.createDataFrame([(DATASET_RID, datetime.now(), file_count, s3_dataset_key)], schema)
-    export_log.write_dataframe(output_df)</code></div></div></pre></div>
+    # 5. Write the export log
+    schema = {
+        "dataset_rid": pl.String,
+        "export_timestamp": pl.Datetime,
+        "files_uploaded": pl.Int32,
+        "s3_dest_path": pl.String,
+    }
+    output_df = pl.DataFrame([(DATASET_RID, datetime.now(), len(files), s3_dataset_key)], schema=schema, orient="row")
+    export_log.write_table(output_df)</code></div></div></pre></div>
 </article>
 </body>
 </html>

@@ -47,19 +47,23 @@ th,td{border:1px solid #ddd;padding:8px;text-align:left}
 </span><span class="react-syntax-highlighter-line-number">11
 </span><span class="react-syntax-highlighter-line-number">12
 </span><span class="react-syntax-highlighter-line-number">13
+</span><span class="react-syntax-highlighter-line-number">14
+</span><span class="react-syntax-highlighter-line-number">15
 </span></code><code class="language-python" style="white-space:pre;text-align:left;word-spacing:normal;word-break:normal;word-wrap:normal;color:#c3cee3;background:#263238;font-family:'SF Mono', Menlo, Consolas, Monaco, Inconsolata, 'Fira Mono', 'Droid Sans Mono', 'Source Code Pro', monospace;font-size:14px;line-height:1.5em;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-hyphens:none;-moz-hyphens:none;-ms-hyphens:none;hyphens:none"># Example validation code
-@transform(
+import polars as pl
+
+@transform.using(
     input=Input("/MyProject/Fusion"),
     validated_input=Output("/MyProject/Fusion Validated"),
 )
 def validate(input, validated_input):
-    found_dtypes = input.dataframe().dtypes
+    df = input.polars()
 
-    assert len(found_dtypes) &gt;= 8, "Schema break, column count too low"
+    assert len(df.columns) &gt;= 8, "Schema break, column count too low"
 
-    assert ("hours", "int") in found_dtypes, "'hours' has to be an int"
+    assert df.schema.get("hours") == pl.Int32, "'hours' has to be an int"
 
-    validated_input.write_dataframe(input.dataframe())</code></div></div></pre>
+    validated_input.write_table(df)</code></div></div></pre>
 <p>Create an event-based schedule to build <strong>Fusion Validated</strong> whenever <strong>Fusion</strong> updates.</p>
 <p>Treat <strong>Fusion Validated</strong> as an input to the other pipelines. Ignore it from the builds, and add the relevant health-checks on it. Build status is important, since you may have to contact the people in charge of updating <strong>Fusion</strong> to let them know of potential errors or issues.</p>
 <p>The same reasoning applies to <strong>Manual Upload</strong> and <strong>Manual Upload Validated</strong> datasets.</p>

@@ -111,8 +111,8 @@ th,td{border:1px solid #ddd;padding:8px;text-align:left}
 </span><span class="react-syntax-highlighter-line-number">61
 </span></code><code class="language-python" style="white-space:pre;text-align:left;word-spacing:normal;word-break:normal;word-wrap:normal;color:#c3cee3;background:#263238;font-family:'SF Mono', Menlo, Consolas, Monaco, Inconsolata, 'Fira Mono', 'Droid Sans Mono', 'Source Code Pro', monospace;font-size:14px;line-height:1.5em;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-hyphens:none;-moz-hyphens:none;-ms-hyphens:none;hyphens:none">import logging
 
-import pandas as pd
-from transforms.api import Output, transform_pandas
+import polars as pl
+from transforms.api import Output, transform, LightweightOutput
 from transforms.external.systems import external_systems, Source, ResolvedSource
 
 logger = logging.getLogger(__name__)
@@ -121,10 +121,10 @@ logger = logging.getLogger(__name__)
 @external_systems(
     api_source=Source("&lt;source_rid&gt;")
 )
-@transform_pandas(
-    Output("&lt;output_dataset_rid&gt;"),
+@transform.using(
+    output=Output("&lt;output_dataset_rid&gt;"),
 )
-def compute(api_source: ResolvedSource) -&gt; pd.DataFrame:
+def compute(api_source: ResolvedSource, output: LightweightOutput):
     base_url = api_source.get_https_connection().url
     client = api_source.get_https_connection().get_client()
 
@@ -169,7 +169,7 @@ def compute(api_source: ResolvedSource) -&gt; pd.DataFrame:
 
         logger.info(f"Fetched {len(results)} items so far, continuing to next page.")
 
-    return pd.DataFrame(results)</code></div></div></pre>
+    output.write_table(pl.DataFrame(results, infer_schema_length=None))</code></div></div></pre>
 <p>要适配此模式，请替换令牌端点路径、资源 URL 以及 <code>scope</code> 值，改为目标 API 所需的内容。某些 OAuth2 服务器需要额外的参数，例如 <code>audience</code> or <code>resource</code> ——请将它们添加到 <code>data</code> 令牌请求的字典中。</p>
 <p>如果目标 API 是 Foundry API 本身（从转换中发起 Foundry 到 Foundry 的调用），请参阅 <a href="/docs/foundry/available-connectors/foundry/#call-the-foundry-api-from-code">从代码中调用 Foundry API</a> 以了解 Foundry 专用的令牌端点、作用域和设置步骤。</p>
 <h5 id="user-content-jwt-client-assertion-variant-netsuite"><a aria-hidden="true" aria-label="Copy link to section" class="autolink-header" href="#jwt-client-assertion-variant-netsuite" tabindex="-1"><svg class="autolink-img" fill="currentColor" height="25" viewbox="0 0 25 25" width="25" xmlns="http://www.w3.org/2000/svg"><path d="M20.368,10.29l-1.839,1.84a.75.75,0,1,1-1.061-1.06l1.84-1.841a3.214,3.214,0,0,0,0-4.539,3.286,3.286,0,0,0-4.538,0L11.411,8.05a2.3,2.3,0,0,0-.3.357,3.188,3.188,0,0,0,.3,4.183.75.75,0,1,1-1.061,1.06,4.664,4.664,0,0,1-.474-6.094,3.625,3.625,0,0,1,.474-.566l3.359-3.36a4.709,4.709,0,1,1,6.659,6.66Zm-7.779.06a.749.749,0,0,0,0,1.06,3.172,3.172,0,0,1,.749,3.353,3.068,3.068,0,0,1-.749,1.187L9.23,19.31a3.286,3.286,0,0,1-4.538,0,3.214,3.214,0,0,1,0-4.539l1.84-1.841a.75.75,0,1,0-1.061-1.06L3.632,13.71a4.709,4.709,0,1,0,6.659,6.66l3.359-3.36a4.546,4.546,0,0,0,1.105-1.756,4.712,4.712,0,0,0-1.105-4.9A.75.75,0,0,0,12.589,10.35Z"></path></svg></a>JWT 客户端断言变体（NetSuite）</h5>
@@ -284,18 +284,17 @@ def compute(api_source: ResolvedSource) -&gt; pd.DataFrame:
 </span><span class="react-syntax-highlighter-line-number">108
 </span><span class="react-syntax-highlighter-line-number">109
 </span><span class="react-syntax-highlighter-line-number">110
-</span><span class="react-syntax-highlighter-line-number">111
 </span></code><code class="language-python" style="white-space:pre;text-align:left;word-spacing:normal;word-break:normal;word-wrap:normal;color:#c3cee3;background:#263238;font-family:'SF Mono', Menlo, Consolas, Monaco, Inconsolata, 'Fira Mono', 'Droid Sans Mono', 'Source Code Pro', monospace;font-size:14px;line-height:1.5em;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-hyphens:none;-moz-hyphens:none;-ms-hyphens:none;hyphens:none">from transforms.api import (
     transform,
     Output,
     Input,
-    TransformInput,
-    TransformOutput,
-    TransformContext,
+    LightweightInput,
+    LightweightOutput,
 )
 from transforms.external.systems import external_systems, Source, ResolvedSource
 import datetime
 import jwt
+import polars as pl
 from urllib.parse import urljoin
 import logging
 
@@ -304,15 +303,14 @@ logger = logging.getLogger(__name__)
 @external_systems(
     netsuite_rest_source=Source("&lt;source_rid&gt;")
 )
-@transform(
+@transform.using(
     output=Output("&lt;dataset_rid&gt;"),
     account_updates=Input("&lt;dataset_rid&gt;"),  # Dataset with schema [account_id: String, account_name: String]
 )
 def update_account_names(
     netsuite_rest_source: ResolvedSource,
-    account_updates: TransformInput,
-    output: TransformOutput,
-    ctx: TransformContext,
+    account_updates: LightweightInput,
+    output: LightweightOutput,
 ):
     # --- Set up connections and secrets ---
     base_url = netsuite_rest_source.get_https_connection().url
@@ -367,10 +365,10 @@ def update_account_names(
     # --- Prepare data for update ---
     account_update_data = [
         {
-            "account_id": row.account_id,
-            "payload": f'{{"acctName": "{row.account_name}"}}',
+            "account_id": row["account_id"],
+            "payload": f'{{"acctName": "{row["account_name"]}"}}',
         }
-        for row in account_updates.dataframe().collect()
+        for row in account_updates.polars().iter_rows(named=True)
     ]
 
     # --- Update accounts ---
@@ -395,7 +393,7 @@ def update_account_names(
             }
         )
 
-    output.write_dataframe(ctx.spark_session.createDataFrame(responses))</code></div></div></pre>
+    output.write_table(pl.DataFrame(responses))</code></div></div></pre>
 <h4 id="user-content-use-self-signed-server-certificates"><a aria-hidden="true" aria-label="Copy link to section" class="autolink-header" href="#use-self-signed-server-certificates" tabindex="-1"><svg class="autolink-img" fill="currentColor" height="25" viewbox="0 0 25 25" width="25" xmlns="http://www.w3.org/2000/svg"><path d="M20.368,10.29l-1.839,1.84a.75.75,0,1,1-1.061-1.06l1.84-1.841a3.214,3.214,0,0,0,0-4.539,3.286,3.286,0,0,0-4.538,0L11.411,8.05a2.3,2.3,0,0,0-.3.357,3.188,3.188,0,0,0,.3,4.183.75.75,0,1,1-1.061,1.06,4.664,4.664,0,0,1-.474-6.094,3.625,3.625,0,0,1,.474-.566l3.359-3.36a4.709,4.709,0,1,1,6.659,6.66Zm-7.779.06a.749.749,0,0,0,0,1.06,3.172,3.172,0,0,1,.749,3.353,3.068,3.068,0,0,1-.749,1.187L9.23,19.31a3.286,3.286,0,0,1-4.538,0,3.214,3.214,0,0,1,0-4.539l1.84-1.841a.75.75,0,1,0-1.061-1.06L3.632,13.71a4.709,4.709,0,1,0,6.659,6.66l3.359-3.36a4.546,4.546,0,0,0,1.105-1.756,4.712,4.712,0,0,0-1.105-4.9A.75.75,0,0,0,12.589,10.35Z"></path></svg></a>使用自签名服务器证书</h4>
 <p>本地部署系统有时会使用自签名服务器证书，必须将这些证书添加到源中，连接才能受信任。这些证书通常会自动添加到 <a href="/docs/foundry/data-connection/external-transforms/#use-the-built-in-http-client">外部转换中提供的内置 HTTPS 客户端</a> 。但是，某些 Python 客户端可能依赖于 <code>REQUESTS_CA_BUNDLE</code> 环境变量。在这些情况下，你需要覆盖该变量。</p>
 <p>下面的示例演示了如何覆盖 <code>REQUESTS_CA_BUNDLE</code> 以使用 <a href="https://pypi.org/project/Office365-REST-Python-Client/">适用于 SharePoint 的 Python 客户端 ↗</a> <code>Office365-REST-Python-Client</code>从本地部署的 SharePoint 源读取数据，这是使用该客户端的必要步骤。</p>
@@ -444,11 +442,9 @@ def update_account_names(
 </span><span class="react-syntax-highlighter-line-number">43
 </span><span class="react-syntax-highlighter-line-number">44
 </span><span class="react-syntax-highlighter-line-number">45
-</span><span class="react-syntax-highlighter-line-number">46
 </span></code><code class="language-python" style="white-space:pre;text-align:left;word-spacing:normal;word-break:normal;word-wrap:normal;color:#c3cee3;background:#263238;font-family:'SF Mono', Menlo, Consolas, Monaco, Inconsolata, 'Fira Mono', 'Droid Sans Mono', 'Source Code Pro', monospace;font-size:14px;line-height:1.5em;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-hyphens:none;-moz-hyphens:none;-ms-hyphens:none;hyphens:none">from pyspark.sql import DataFrame
 from transforms.api import Output, transform, lightweight
 from transforms.external.systems import external_systems, Source
-import pandas as pd
 import polars as pl
 import tempfile
 import os
@@ -490,7 +486,7 @@ def compute(ctx,  output, sharepoint_rest) -&gt; DataFrame:
     client.execute_query()
 
     data = [{"web_title": current_web.properties['Title']}]
-    output.write_table(pl.from_pandas(pd.DataFrame.from_records(data)))</code></div></div></pre>
+    output.write_table(pl.DataFrame(data))</code></div></div></pre>
 <h2 data-pagefind-weight="0.9" id="user-content-foundry-rest-api" level="2" node="[object Object]"><a aria-hidden="true" aria-label="Copy link to section" class="autolink-header" href="#foundry-rest-api" tabindex="-1"><svg class="autolink-img" fill="currentColor" height="25" viewbox="0 0 25 25" width="25" xmlns="http://www.w3.org/2000/svg"><path d="M20.368,10.29l-1.839,1.84a.75.75,0,1,1-1.061-1.06l1.84-1.841a3.214,3.214,0,0,0,0-4.539,3.286,3.286,0,0,0-4.538,0L11.411,8.05a2.3,2.3,0,0,0-.3.357,3.188,3.188,0,0,0,.3,4.183.75.75,0,1,1-1.061,1.06,4.664,4.664,0,0,1-.474-6.094,3.625,3.625,0,0,1,.474-.566l3.359-3.36a4.709,4.709,0,1,1,6.659,6.66Zm-7.779.06a.749.749,0,0,0,0,1.06,3.172,3.172,0,0,1,.749,3.353,3.068,3.068,0,0,1-.749,1.187L9.23,19.31a3.286,3.286,0,0,1-4.538,0,3.214,3.214,0,0,1,0-4.539l1.84-1.841a.75.75,0,1,0-1.061-1.06L3.632,13.71a4.709,4.709,0,1,0,6.659,6.66l3.359-3.36a4.546,4.546,0,0,0,1.105-1.756,4.712,4.712,0,0,0-1.105-4.9A.75.75,0,0,0,12.589,10.35Z"></path></svg></a>Foundry REST API</h2>
 <p>如果你想在 Foundry 平台之上构建应用程序，请使用 Foundry REST API。Foundry API 使用 OAuth 2.0 协议进行身份验证，主要使用 JSON 请求和响应，并提供对本体论和建模资源的支持。</p>
 <p><a href="/docs/foundry/api/general/overview/introduction/">详细了解 Foundry API。</a></p></div>

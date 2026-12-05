@@ -118,10 +118,9 @@ th,td{border:1px solid #ddd;padding:8px;text-align:left}
 </span><span class="react-syntax-highlighter-line-number">65
 </span><span class="react-syntax-highlighter-line-number">66
 </span><span class="react-syntax-highlighter-line-number">67
-</span><span class="react-syntax-highlighter-line-number">68
 </span></code><code class="language-python" style="white-space:pre;text-align:left;word-spacing:normal;word-break:normal;word-wrap:normal;color:#c3cee3;background:#263238;font-family:'SF Mono', Menlo, Consolas, Monaco, Inconsolata, 'Fira Mono', 'Droid Sans Mono', 'Source Code Pro', monospace;font-size:14px;line-height:1.5em;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-hyphens:none;-moz-hyphens:none;-ms-hyphens:none;hyphens:none">import smbclient
-import pandas as pd
-from transforms.api import Output, transform
+import polars as pl
+from transforms.api import Output, transform, LightweightOutput
 from transforms.external.systems import external_systems, Source
 
 DOMAIN = "&lt;smb_domain&gt;"
@@ -131,12 +130,12 @@ SMB_PATH = "&lt;smb_path&gt;"
 @external_systems(
     smb_source=Source("ri.magritte..source.YOUR_SMB_SOURCE_RID")
 )
-@transform(
+@transform.using(
     file_metadata=Output("ri.foundry.main.dataset.YOUR_METADATA_OUTPUT_RID"),
     output_files_dataset=Output("ri.foundry.main.dataset.YOUR_FILES_OUTPUT_RID")
 
 )
-def read_smb_files(ctx, smb_source, file_metadata, output_files_dataset):
+def read_smb_files(smb_source, file_metadata: LightweightOutput, output_files_dataset: LightweightOutput):
     """
     Read files from an SMB share and output files and metadata.
     """
@@ -163,13 +162,12 @@ def read_smb_files(ctx, smb_source, file_metadata, output_files_dataset):
             with smbclient.open_file(file_path, mode="rb") as f:
                 content = f.read()
                 safe_foundry_file_name = create_safe_filename(item.name)
-                with output_files_dataset.filesystem().open(safe_foundry_file_name, 'w') as fileobj:
+                with output_files_dataset.filesystem().open(safe_foundry_file_name, 'wb') as fileobj:
                     fileobj.write(content)
 
     # Write metadata to output
     if files_info:
-        df = ctx.spark_session.createDataFrame(pd.DataFrame(files_info))
-        file_metadata.write_dataframe(df)
+        file_metadata.write_table(pl.DataFrame(files_info))
 
 
 def create_safe_filename(filepath: str) -&gt; str:
@@ -532,11 +530,6 @@ def create_safe_filename(filepath: str) -&gt; str:
 </span><span class="react-syntax-highlighter-line-number">340
 </span><span class="react-syntax-highlighter-line-number">341
 </span><span class="react-syntax-highlighter-line-number">342
-</span><span class="react-syntax-highlighter-line-number">343
-</span><span class="react-syntax-highlighter-line-number">344
-</span><span class="react-syntax-highlighter-line-number">345
-</span><span class="react-syntax-highlighter-line-number">346
-</span><span class="react-syntax-highlighter-line-number">347
 </span></code><code class="language-python" style="white-space:pre;text-align:left;word-spacing:normal;word-break:normal;word-wrap:normal;color:#c3cee3;background:#263238;font-family:'SF Mono', Menlo, Consolas, Monaco, Inconsolata, 'Fira Mono', 'Droid Sans Mono', 'Source Code Pro', monospace;font-size:14px;line-height:1.5em;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-hyphens:none;-moz-hyphens:none;-ms-hyphens:none;hyphens:none">"""
 SMB File Processing Transform Template
 
@@ -562,7 +555,7 @@ import logging
 import os
 from datetime import datetime
 
-import pandas as pd
+import polars as pl
 import smbclient
 from transforms.api import Input, Output, transform
 from transforms.external.systems import ResolvedSource, Source, external_systems
@@ -577,7 +570,7 @@ logger = logging.getLogger(__name__)
 @external_systems(
     smb_source=Source("ri.magritte..source.YOUR_SMB_SOURCE_RID")  # Replace with your SMB source RID
 )
-@transform(
+@transform.using(
     input_directories=Input("ri.foundry.main.dataset.YOUR_INPUT_DATASET_RID"),  # Dataset containing directory paths
     documents_mediaset=MediaSetOutput("ri.mio.main.media-set.YOUR_DOCUMENTS_MEDIASET_RID"),  # For PDF, DOC, PPT files
     images_mediaset=MediaSetOutput("ri.mio.main.media-set.YOUR_IMAGES_MEDIASET_RID"),  # For image files
@@ -585,7 +578,6 @@ logger = logging.getLogger(__name__)
     file_metadata=Output("ri.foundry.main.dataset.YOUR_METADATA_OUTPUT_RID"),  # Structured metadata output
 )
 def smb_file_processor(
-    ctx,
     smb_source: ResolvedSource,
     input_directories,
     documents_mediaset,
@@ -605,7 +597,6 @@ def smb_file_processor(
     6. Creates structured metadata for all processed files
 
     Args:
-        ctx: Transform context
         smb_source: Configured SMB source from Data Connection
         input_directories: Dataset with 'path' column containing directory paths to process
         documents_mediaset: MediaSet for document files (PDF, DOC, PPT, TXT)
@@ -744,9 +735,7 @@ def smb_file_processor(
         smbclient.ClientConfig(username=username, password=smb_config["password"])
 
         # Read input directories from dataset
-        input_df = input_directories.dataframe()
-        directory_rows = input_df.select("path").collect()
-        directory_paths = [row.path for row in directory_rows]
+        directory_paths = input_directories.polars()["path"].to_list()
 
         logger.info(f"Processing {len(directory_paths)} directories")
 
@@ -792,7 +781,7 @@ def smb_file_processor(
                             "modified_date": modified_time,
                             "file_extension": os.path.splitext(filename)[1].lower(),
                             "category": category,
-                            "processed_timestamp": pd.Timestamp.now(),
+                            "processed_timestamp": datetime.now(),
                         }
 
                         # Download and store files based on category
@@ -839,7 +828,7 @@ def smb_file_processor(
                             "modified_date": None,
                             "file_extension": os.path.splitext(filename)[1].lower(),
                             "category": "error",
-                            "processed_timestamp": pd.Timestamp.now(),
+                            "processed_timestamp": datetime.now(),
                             "processing_error": str(file_error),
                         }
                         metadata_records.append(error_record)
@@ -856,15 +845,14 @@ def smb_file_processor(
                     "modified_date": None,
                     "file_extension": None,
                     "category": "directory_error",
-                    "processed_timestamp": pd.Timestamp.now(),
+                    "processed_timestamp": datetime.now(),
                     "processing_error": str(dir_error),
                 }
                 metadata_records.append(error_record)
 
         # Write metadata to output dataset
         if metadata_records:
-            metadata_df = ctx.spark_session.createDataFrame(pd.DataFrame(metadata_records))
-            file_metadata.write_dataframe(metadata_df)
+            file_metadata.write_table(pl.DataFrame(metadata_records, infer_schema_length=None))
             logger.info(f"✓ Written {len(metadata_records)} metadata records")
         else:
             logger.warning("No metadata records to write")
