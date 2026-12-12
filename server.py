@@ -5,13 +5,15 @@ Serves static files (index.html, data/, articles/, content/) on the root,
 plus a JSON API at /api/* for the content-update UI:
 
   GET  /api/status            -> current source counts + last-scan times
+  GET  /api/search            -> full-text search over blog/website/docs
+                                 query: q, lang, source, limit, offset
   POST /api/update            -> stream SSE progress while scanning sources
                                  body: {"sources":["blog","website"], "translate":true}
 
 Run:  python3 server.py [--port 8765] [--host 0.0.0.0]
 """
 
-import json, os, sys, threading, queue, time, urllib.parse, argparse
+import json, os, posixpath, sys, threading, queue, time, urllib.parse, argparse
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from socketserver import ThreadingMixIn
 
@@ -19,10 +21,104 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ROOT)
 
 import scan_api
+import search_index
 
 # Lock so only one update runs at a time
 _update_lock = threading.Lock()
 _update_running = {"active": False}
+
+INDEX_JSON = os.path.join(ROOT, "data", "index.json")
+
+# Archived pages keep the href values they had on palantir.com, so a click
+# inside the reader asks this server for paths like /docs/foundry/... that do
+# not exist on disk. Map them back onto the stored files. Blog posts live on
+# their own host, so the two keyspaces are kept apart.
+_archive_cache = {"mtime": None, "maps": {"www": {}, "blog": {}}}
+
+# Where to send a link we do not archive, based on the page it was clicked from.
+UPSTREAM_BY_PREFIX = (
+    ("articles/", "https://blog.palantir.com"),
+    ("content/docs/", "https://www.palantir.com"),
+    ("content/website/", "https://www.palantir.com"),
+)
+BLOG_UPSTREAM = "https://blog.palantir.com"
+ALIAS_JSON = os.path.join(ROOT, "data", "url_aliases.json")
+_alias_cache = {"mtime": None, "aliases": {}}
+
+
+def url_aliases():
+    """Old palantir.com path -> current path, for pages the archive already has.
+
+    Built by tools/resolve_url_aliases.py, which asks the live site where a
+    renamed URL went. Without it those clicks bounce to the internet even
+    though the page is on disk under its new slug.
+    """
+    try:
+        mtime = os.path.getmtime(ALIAS_JSON)
+    except OSError:
+        return {}
+    if _alias_cache["mtime"] == mtime:
+        return _alias_cache["aliases"]
+    try:
+        with open(ALIAS_JSON, encoding="utf-8") as f:
+            data = json.load(f)
+    except Exception:
+        return _alias_cache["aliases"]
+    _alias_cache["mtime"] = mtime
+    _alias_cache["aliases"] = data.get("aliases", {}) or {}
+    return _alias_cache["aliases"]
+LOCAL_PREFIXES = (
+    "content/", "articles/", "data/", "images/", "extensions/",
+    "tools/", "scrapers/", "test-results/",
+)
+DOCS_DIR = os.path.join(ROOT, "content", "docs")
+
+
+def fix_docs_anchors(data):
+    """Strip the user-content- prefix the docs scraper left on heading ids.
+
+    In-page links point at #write-back-data-with-actions while the stored
+    heading carries id="user-content-write-back-data-with-actions", so every
+    fragment jump inside the docs archive lands nowhere. No href in the corpus
+    references the prefixed form, so dropping it is safe.
+    """
+    data = data.replace(b'id="user-content-', b'id="')
+    return data.replace(b"id='user-content-", b"id='")
+
+
+def archive_paths():
+    """Map original URL paths to (english, chinese) local files, per host."""
+    try:
+        mtime = os.path.getmtime(INDEX_JSON)
+    except OSError:
+        return _archive_cache["maps"]
+    if _archive_cache["mtime"] == mtime:
+        return _archive_cache["maps"]
+    try:
+        with open(INDEX_JSON, encoding="utf-8") as f:
+            index = json.load(f)
+    except Exception:
+        return _archive_cache["maps"]
+    maps = {"www": {}, "blog": {}}
+    for article in index.get("articles", []):
+        url = article.get("u") or ""
+        english = article.get("hp") or ""
+        if not url or not english:
+            continue
+        parsed = urllib.parse.urlparse(url)
+        key = parsed.path.rstrip("/")
+        if not key:
+            continue
+        if parsed.netloc in ("www.palantir.com", "palantir.com"):
+            bucket = "www"
+        elif parsed.netloc == "blog.palantir.com":
+            bucket = "blog"
+        else:
+            continue
+        maps[bucket][key] = (english, article.get("hz") or english)
+    _archive_cache["mtime"] = mtime
+    _archive_cache["maps"] = maps
+    return maps
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -36,6 +132,37 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    def _handle_search(self, query_string):
+        """Full-text search across every source.
+
+        Query params: q, lang (zh|en), source (all|blog|website|docs),
+        limit, offset. Results carry only the slug plus a highlighted snippet;
+        the front end joins them against data/index.json for titles and dates.
+        """
+        params = urllib.parse.parse_qs(query_string)
+
+        def one(key, default):
+            values = params.get(key)
+            return values[0] if values else default
+
+        try:
+            limit = max(1, min(200, int(one("limit", "40"))))
+            offset = max(0, int(one("offset", "0")))
+        except ValueError:
+            limit, offset = 40, 0
+        try:
+            result = search_index.search(
+                q=one("q", ""),
+                lang=one("lang", "zh"),
+                source=one("source", "all"),
+                limit=limit,
+                offset=offset,
+            )
+        except Exception as e:
+            self._send_json(500, {"ok": False, "error": str(e)})
+            return
+        self._send_json(200 if result.get("ok") else 503, result)
 
     def _handle_review(self):
         """Handle review actions: approve, exclude, delete pending articles.
@@ -59,6 +186,57 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json(200, result)
         except Exception as e:
             self._send_json(500, {"error": str(e)})
+
+    def _referer_path(self):
+        referer = self.headers.get("Referer") or ""
+        try:
+            return urllib.parse.urlparse(referer).path
+        except ValueError:
+            return ""
+
+    def _serve_archived(self, parsed, rel):
+        """Answer a root-relative palantir.com link from the local archive.
+
+        Links we do not store are redirected to the live site, which is what
+        the reader's own link rewriting already does for external docs pages.
+        The Referer decides the language, since the href carries no locale.
+        """
+        if rel.startswith(LOCAL_PREFIXES):
+            return False
+        # Stored hrefs occasionally carry ../ segments, so normalize before
+        # both the archive lookup and the prefix guard.
+        key = posixpath.normpath("/" + rel)
+        if key.lstrip("/").startswith(LOCAL_PREFIXES):
+            return False
+        referer = self._referer_path()
+        upstream = None
+        for prefix, host in UPSTREAM_BY_PREFIX:
+            if referer.lstrip("/").startswith(prefix):
+                upstream = host
+                break
+        maps = archive_paths()
+        # A blog page linking to /some-post means blog.palantir.com, so try that
+        # keyspace first; otherwise www.palantir.com wins.
+        order = ("blog", "www") if upstream == BLOG_UPSTREAM else ("www", "blog")
+        alias = url_aliases().get(key)
+        candidates = (key, alias) if alias and alias != key else (key,)
+        for candidate in candidates:
+            for name in order:
+                entry = maps[name].get(candidate)
+                if entry:
+                    chinese = referer.endswith("_zh.html")
+                    self._serve_file(entry[1] if chinese else entry[0])
+                    return True
+        if upstream:
+            target = upstream + key + ("/" if rel.endswith("/") else "")
+            if parsed.query:
+                target += "?" + parsed.query
+            self.send_response(302)
+            self.send_header("Location", target)
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            return True
+        return False
 
     def _serve_file(self, rel_path):
         # Prevent path traversal
@@ -87,6 +265,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             with open(safe, "rb") as f:
                 data = f.read()
+            if ext == ".html" and safe.startswith(DOCS_DIR + os.sep):
+                data = fix_docs_anchors(data)
             self.send_response(200)
             self.send_header("Content-Type", ct)
             self.send_header("Content-Length", str(len(data)))
@@ -103,7 +283,11 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json(200, {
                 "sources": scan_api.source_status(),
                 "running": _update_running["active"],
+                "search": search_index.status(),
             })
+            return
+        if path == "/api/search":
+            self._handle_search(parsed.query)
             return
         if path == "/api/pending":
             # Return pending articles from index.json
@@ -119,8 +303,11 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/" or path == "":
             self._serve_file("index.html")
             return
-        # Strip leading slash
-        self._serve_file(path.lstrip("/"))
+        rel = path.lstrip("/")
+        if not os.path.isfile(os.path.normpath(os.path.join(ROOT, rel))):
+            if self._serve_archived(parsed, rel):
+                return
+        self._serve_file(rel)
 
     def do_POST(self):
         parsed = urllib.parse.urlparse(self.path)
@@ -212,6 +399,7 @@ def main():
     print(f"Server running at http://localhost:{args.port}")
     print(f"  Static files:  / (index.html)")
     print(f"  API status:    /api/status")
+    print(f"  API search:    /api/search?q=...")
     print(f"  API update:    POST /api/update  (SSE stream)")
     print(f"Press Ctrl+C to stop.")
     try:

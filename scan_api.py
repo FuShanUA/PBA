@@ -16,6 +16,7 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(ROOT, "scrapers"))
 
 SOURCES = ["blog", "website", "docs"]
+SEARCH_DB = os.path.join(ROOT, "data", "search.sqlite")
 
 # Auto-filter patterns for website articles
 import re as _re
@@ -492,6 +493,43 @@ def rebuild_index(progress=None):
         return False
 
 
+def refresh_search_index(progress=None, timeout=3600):
+    """Re-index changed pages so full-text search covers the latest content.
+
+    The build is incremental: it stats every stored page and only re-extracts
+    the ones whose mtime or size moved, so a no-op pass over the current
+    ~12k pages finishes in well under a second. Runs in a subprocess so a
+    parser crash cannot take down the server.
+    """
+    if progress is None:
+        progress = lambda msg: None
+    script = os.path.join(ROOT, "search_index.py")
+    if not os.path.isfile(script):
+        return False
+    progress({"phase": "search", "msg": f"[{_ts()}] 更新全文搜索索引..."})
+    python = _find_python(["lxml"])
+    try:
+        proc = subprocess.Popen(
+            [python, script, "build"],
+            cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, bufsize=1,
+        )
+        for line in proc.stdout:
+            line = line.strip()
+            if line and not line.startswith("{"):
+                progress({"phase": "search", "msg": f"[{_ts()}] {line}"})
+        proc.wait(timeout=timeout)
+        if proc.returncode != 0:
+            progress({"phase": "search:error",
+                      "msg": f"[{_ts()}] 搜索索引更新失败（退出码 {proc.returncode}）"})
+            return False
+        progress({"phase": "search:done", "msg": f"[{_ts()}] 搜索索引已更新"})
+        return True
+    except Exception as e:
+        progress({"phase": "search:error", "msg": f"[{_ts()}] 搜索索引更新异常: {e}"})
+        return False
+
+
 def translate_docs(progress=None):
     """Translate documentation with the shared batch GLM 5.3 pipeline."""
     if progress is None:
@@ -616,6 +654,8 @@ def review_pending(source, slugs, action):
     venv_python = os.path.join(ROOT, ".venv", "bin", "python")
     py = venv_python if os.path.exists(venv_python) else sys.executable
     subprocess.run([py, os.path.join(ROOT, "build.py")], cwd=ROOT, capture_output=True, text=True, timeout=120)
+    if os.path.isfile(SEARCH_DB):
+        refresh_search_index()
     return {"ok": True, "action": action, "affected": affected}
 
 
@@ -654,6 +694,10 @@ def run_update(sources, progress=None, do_translate=True):
         bool(item.get("new", 0) or item.get("changed", 0))
         for item in summary.values()
     )
+    # Keep full-text search in step with the freshly rebuilt index.json. The
+    # first full build only happens once an update produced something new.
+    if os.path.isfile(SEARCH_DB) or has_updates:
+        refresh_search_index(progress)
     complete = {
         "summary": summary,
         "status": status,

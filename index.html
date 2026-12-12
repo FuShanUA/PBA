@@ -209,6 +209,30 @@ body.public-app .sync-btn,body.public-app .sync-panel,body.public-app .sync-toas
 .load-more button{padding:10px 28px;border-radius:10px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:.88em;font-family:inherit;cursor:pointer;transition:all 0.2s}
 .load-more button:hover{border-color:var(--accent);color:var(--accent)}
 .empty{text-align:center;padding:60px 20px;color:var(--muted)}
+
+/* Global full-text search across blog / website / docs */
+.main.search-mode .docs-content{display:none !important}
+.main.search-mode .active-filters,.main.search-mode .tag-bar{display:none !important}
+.main.search-mode .toolbar select{display:none}
+.search-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.sb-pill{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:16px;border:1px solid var(--border);background:var(--card);color:var(--muted);font-size:.8em;cursor:pointer;transition:border-color .12s,color .12s,background .12s;user-select:none}
+.sb-pill:hover{border-color:var(--accent);color:var(--text)}
+.sb-pill.active{border-color:var(--accent);background:var(--accent-soft);color:var(--accent);font-weight:600}
+.sb-pill .n{font-size:.92em;opacity:.8}
+.sb-status{display:inline-flex;align-items:center;gap:7px;margin-left:auto;font-size:.78em;color:var(--muted);min-height:20px}
+.sb-status strong{color:var(--text);font-weight:600}
+.sb-spin{width:11px;height:11px;border:2px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:sb-spin .7s linear infinite;flex-shrink:0}
+@keyframes sb-spin{to{transform:rotate(360deg)}}
+.grid.search-results{display:flex;flex-direction:column;gap:10px}
+.sres{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:12px 15px;cursor:pointer;transition:border-color .15s,box-shadow .15s}
+.sres:hover{border-color:var(--accent);box-shadow:var(--shadow)}
+.sres-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:5px}
+.sres-top .source-badge{margin-bottom:0}
+.sres-date{font-size:.72em;color:var(--muted)}
+.sres-title{font-size:.95em;font-weight:600;line-height:1.45;color:var(--text)}
+.sres-snip{font-size:.82em;line-height:1.7;color:var(--muted);margin-top:5px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.sres-snip mark{background:var(--accent-soft);color:var(--accent);font-weight:600;padding:0 1px;border-radius:2px}
+.sres-path{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.72em;color:var(--muted);opacity:.75;margin-top:7px;word-break:break-all}
 footer{text-align:center;padding:20px;color:var(--muted);border-top:1px solid var(--border);font-size:.8em}
 .sidebar-overlay{display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);z-index:150}
 @media(max-width:900px){
@@ -256,7 +280,9 @@ footer{text-align:center;padding:20px;color:var(--muted);border-top:1px solid va
 
 
 /* Docs mode: outer product switch + nested Palantir-style frame */
-.main.docs-mode .toolbar,.main.docs-mode .active-filters,.main.docs-mode .tag-bar,.main.docs-mode .grid,.main.docs-mode .load-more{display:none !important}
+.main.docs-mode .active-filters,.main.docs-mode .tag-bar,.main.docs-mode .grid,.main.docs-mode .load-more{display:none !important}
+.main.docs-mode .toolbar{margin-bottom:12px}
+.main.docs-mode .toolbar select{display:none}
 .docs-content{display:none;width:100%;height:calc(100vh - 57px);flex:1;min-width:0}
 .main.docs-mode .docs-content{display:flex}
 .docs-nested-frame{flex:1;min-width:0;display:flex;flex-direction:column;background:#fff;border:1px solid #d8d8d8;border-radius:4px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,.08)}
@@ -329,6 +355,7 @@ footer{text-align:center;padding:20px;color:var(--muted);border-top:1px solid va
 <select id="yearSelect"></select><select id="monthSelect"></select>
 <select id="sortBy"><option value="date-desc">最新优先</option><option value="date-asc">最早优先</option><option value="title-asc">标题 A-Z</option></select>
 </div>
+<div class="search-bar" id="searchBar" style="display:none"></div>
 <div class="active-filters" id="af"></div>
 <div class="tag-bar" id="tagBar"></div>
 
@@ -361,7 +388,8 @@ var I18N={zh:{search_ph:"搜索关键词...",sort_new:"最新优先",sort_old:"�
 // Load data from index.json, then initialize
 var TAG_ZH={"Engineering & Technology": "工程与技术", "Engineering & Tech": "工程与技术", "Palantir AI": "Palantir AI", "Product": "产品", "Privacy & Civil Liberties": "隐私与公民自由", "Palantir Global": "Palantir 全球", "Life at Palantir": "Palantir 生活", "Culture": "企业文化", "Company": "公司", "Frontend Engineering": "前端工程", "Production Infrastructure": "生产基础设施", "Software Supply Chain": "软件供应链", "Information Security": "信息安全", "Foundations": "基础设施", "Foundry Architecture": "Foundry 架构", "Software Engineering": "软件工程", "Git": "Git", "Git Internals": "Git 内部原理", "General": "通用", "Global": "全球", "Kubernetes": "Kubernetes", "Edge Computing": "边缘计算", "Resilience": "系统韧性", "Foundry": "Foundry", "AIP": "AIP", "Apollo": "Apollo", "Ontology": "本体论", "ERP Software": "ERP 软件", "Machine Learning": "机器学习", "RFX Blog Series": "RFX 博客系列", "Privacy": "隐私", "Public Policy": "公共政策", "AI Ethics": "AI 伦理", "Responsible AI": "负责任 AI", "Privacy and Technology": "隐私与技术", "Palantir Explained": "Palantir 解析", "FAQ": "常见问题", "UK": "英国", "Germany": "德国", "France": "法国", "Japan": "日本", "Spanish": "西班牙语", "Internships": "实习项目", "Careers": "招聘", "Team": "团队", "Roles": "职位角色", "Partnerships": "合作伙伴", "Defense": "国防", "Healthcare": "医疗", "Supply Chain": "供应链"};
 var I18N={zh:{search_ph:"搜索关键词...",sort_new:"最新优先",sort_old:"最早优先",sort_az:"标题 A-Z",all_years:"所有年份",all_months:"所有月份",blog_cat:"博客分类",sub_cat:"子分类",no_result:"未找到相关文章",filter:"筛选",load_more:"加载更多",months:["1月","2月","3月","4月","5月","6月","7月","8月","9月","10月","11月","12月"]},en:{search_ph:"Search keywords...",sort_new:"Newest first",sort_old:"Oldest first",sort_az:"Title A-Z",all_years:"All Years",all_months:"All Months",blog_cat:"Blog Categories",sub_cat:"Subcategories",no_result:"No articles found",filter:"Filter",load_more:"Load More",months:["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]}};
-var A=[],BC={},SC={},DT={},tagFreq={},CAT_HIERARCHY={},sourceCollapsed={blog:false,website:true,docs:true,video:true,patent:true,contract:true};var currentSource="blog";var docUrlMap={},docPathMap={},localArticleByUrl={};var docsTreeData=null;var docsCurrentPage=null;
+var A=[],BC={},SC={},DT={},tagFreq={},CAT_HIERARCHY={},sourceCollapsed={blog:false,website:true,docs:true,video:true,patent:true,contract:true};var currentSource="blog";var docUrlMap={},docPathMap={},localArticleByUrl={},localArticleByBlogUrl={};var docsTreeData=null;var docsCurrentPage=null;
+I18N.zh.search_ph="搜索博客 / 官网 / 文档全文...";I18N.en.search_ph="Search blog, website and docs...";
 function normalizeArchiveUrl(value){
 try{
 var parsed=new URL(value,window.location.href);
@@ -370,18 +398,42 @@ parsed.protocol="https:";parsed.hostname="www.palantir.com";parsed.search="";par
 return parsed.href.replace(/\/$/,"");
 }catch(e){return""}
 }
+// Blog posts live on their own host, so they need a separate keyspace; a blog
+// slug and a website path can otherwise collide on the same "/" root.
+function normalizeBlogUrl(value){
+try{
+var parsed=new URL(value,window.location.href);
+if(parsed.hostname!=="blog.palantir.com")return"";
+parsed.protocol="https:";parsed.search="";parsed.hash="";
+return parsed.href.replace(/\/$/,"");
+}catch(e){return""}
+}
+function lookupLocalArticle(resolved){
+if(resolved.hostname==="blog.palantir.com")return localArticleByBlogUrl[normalizeBlogUrl(resolved.href)]||null;
+var key=normalizeArchiveUrl(resolved.href);
+return key?(localArticleByUrl[key]||null):null;
+}
 fetch('data/index.json?_='+Date.now()).then(function(r){return r.json()}).then(function(idx){
 A=idx.articles||[];BC=idx.bc||{};SC=idx.sc||{};DT=idx.dt||{};tagFreq=idx.tag_freq||{};CAT_HIERARCHY=idx.cat_hierarchy||{};
 // Auto-detect TAG_ZH from sources if present
 if(idx.tag_zh)for(var k in idx.tag_zh)TAG_ZH[k]=idx.tag_zh[k];
 for(var di=0;di<(idx.articles||[]).length;di++){var da=idx.articles[di];if(da.source==="docs"&&da.u&&da.hp){docUrlMap[da.u.replace(/\/$/,"")]=da.hp;docPathMap[da.hp]=da.u.replace(/\/$/,"")}}
-for(var li=0;li<(idx.articles||[]).length;li++){var la=idx.articles[li];if(la.u&&la.hz){var lu=normalizeArchiveUrl(la.u);if(lu)localArticleByUrl[lu]=la}}
+for(var li=0;li<(idx.articles||[]).length;li++){var la=idx.articles[li];if(la.u&&(la.hz||la.hp)){var lu=normalizeArchiveUrl(la.u);if(lu)localArticleByUrl[lu]=la;var lb=normalizeBlogUrl(la.u);if(lb)localArticleByBlogUrl[lb]=la}}
+// Renamed upstream URLs point at the same archived page under its new slug.
+var URL_ALIASES=idx.url_aliases||{};
+for(var ak in URL_ALIASES){var canon=localArticleByUrl["https://www.palantir.com"+URL_ALIASES[ak]];if(canon)localArticleByUrl["https://www.palantir.com"+ak]=canon}
 initApp();
 }).catch(function(e){console.error('Failed to load index.json:',e);document.getElementById('grid').innerHTML='<p style="padding:40px;text-align:center;color:var(--muted)">Failed to load data. If running locally, use a web server.</p>'});
 
 function initApp(){
 var lang="zh";var F={bc:new Set(),sc:new Set()};var dateFilter={year:null,month:null};
 var accOpen={};var pageSize=24;var currentPage=0;
+var articleByKey={};
+var searchState={q:"",source:"all",mode:"local",results:[],counts:{},total:0,loading:false,loadingMore:false,seq:0,api:null};
+var searchTimer=null;
+var LOCAL_SEARCH_CAP=300;
+function rebuildArticleKeys(){articleByKey={};for(var i=0;i<A.length;i++){var a=A[i];if(a&&a.s)articleByKey[(a.source||"blog")+"::"+a.s]=a}}
+rebuildArticleKeys();
 
 function t(k){return I18N[lang][k]}
 function tt(tag){return lang==="zh"&&TAG_ZH[tag]?TAG_ZH[tag]:tag}
@@ -392,7 +444,8 @@ var sb=document.getElementById("sortBy");
 sb.options[0].text=t("sort_new");sb.options[1].text=t("sort_old");sb.options[2].text=t("sort_az");
 document.getElementById("loadMoreBtn").textContent=t("load_more");
 document.querySelectorAll("#langToggle span[data-lang]").forEach(function(s){s.classList.toggle("active",s.dataset.lang===lang)});
-buildYearSelect();buildMonthSelect();buildSidebar();buildTagBar();resetPage();render();
+buildYearSelect();buildMonthSelect();buildSidebar();buildTagBar();resetPage();
+if(searchState.q)runSearch(searchState.q);else render();
 }
 
 function applyTheme(theme){document.documentElement.setAttribute("data-theme",theme);document.getElementById("themeBtn").innerHTML=theme==="dark"?"&#9790;":"&#9728;"}
@@ -478,6 +531,7 @@ sb.innerHTML=h;
 // Bind source header clicks (collapse/expand)
 sb.querySelectorAll(".source-header").forEach(function(el){el.addEventListener("click",function(){
 var src=el.dataset.source;
+clearSearch();
 if(currentSource===src){
 sourceCollapsed[src]=!sourceCollapsed[src];
 }else{
@@ -500,6 +554,7 @@ buildSidebar();
 // Bind category header clicks
 sb.querySelectorAll(".acc-header").forEach(function(el){el.addEventListener("click",function(){
 var cat=el.dataset.cat;
+clearSearch();
 var willOpen=!accOpen[cat];
 for(var k in accOpen){accOpen[k]=false}
 accOpen[cat]=willOpen;
@@ -515,6 +570,7 @@ F.bc.clear();F.sc.clear();
 resetPage();render();
 })});
 sb.querySelectorAll(".tag").forEach(function(el){el.addEventListener("click",function(e){e.stopPropagation();var type=el.dataset.type,val=el.dataset.val;
+clearSearch();
 if(type==="bc"){F.bc.clear();F.bc.add(val)}else if(type==="sc"){F.sc.clear();F.sc.add(val)}
 buildSidebar();buildTagBar();resetPage();render()})});
 if(currentSource==="docs")renderDocsNav();
@@ -682,11 +738,29 @@ function showDocsLanguageNotice(){
   window._docsLangToastTimer=setTimeout(function(){toast.classList.remove("show")},3200);
 }
 
+/* The docs scraper stored heading ids as "user-content-<slug>" while every
+   in-page link points at "#<slug>". The local server strips the prefix while
+   serving; this covers static hosting, and re-applies the fragment because the
+   browser already missed it before the ids were corrected. */
+function fixDocsAnchors(frame,doc){
+  var prefix="user-content-",fixed=false;
+  doc.querySelectorAll('[id^="'+prefix+'"]').forEach(function(el){el.id=el.id.slice(prefix.length);fixed=true});
+  if(!fixed)return;
+  try{
+    var hash=frame.contentWindow.location.hash;
+    if(hash.length>1){
+      var target=doc.getElementById(decodeURIComponent(hash.slice(1)));
+      if(target)target.scrollIntoView();
+    }
+  }catch(e){}
+}
+
 function normalizeDocsFrame(){
   var frame=this instanceof HTMLIFrameElement?this:document.getElementById("docsFrame");
   try{
     var doc=frame.contentDocument;
     if(!doc)return;
+    fixDocsAnchors(frame,doc);
     var framePath=(frame.getAttribute("src")||"").split("#")[0].replace(/page_zh\.html$/,"page.html");
     var originalUrl=docPathMap[framePath];
     var originalBase=originalUrl?new URL(originalUrl):null;
@@ -734,8 +808,15 @@ function normalizeDocsFrame(){
 document.getElementById("docsFrame").addEventListener("load",normalizeDocsFrame);
 
 function render(){
-if(currentSource==="docs"){var main=document.querySelector(".main");main.classList.add("docs-mode");return}
-var mainEl=document.querySelector(".main");if(mainEl)mainEl.classList.remove("docs-mode");
+var mainEl=document.querySelector(".main");
+if(searchState.q){
+if(mainEl){mainEl.classList.remove("docs-mode");mainEl.classList.add("search-mode")}
+renderSearchResults();
+return;
+}
+if(mainEl)mainEl.classList.remove("search-mode");
+if(currentSource==="docs"){if(mainEl)mainEl.classList.add("docs-mode");return}
+if(mainEl)mainEl.classList.remove("docs-mode");
 var f=getFiltered();var sb=document.getElementById("sortBy").value;
 if(sb==="date-desc")f.sort(function(a,b){var sa=typeof a.sort==="number"?a.sort:9999,sb2=typeof b.sort==="number"?b.sort:9999;if(sa!==sb2)return sa-sb2;return articleDate(b).localeCompare(articleDate(a))});
 else if(sb==="date-asc")f.sort(function(a,b){var sa=typeof a.sort==="number"?a.sort:9999,sb2=typeof b.sort==="number"?b.sort:9999;if(sa!==sb2)return sb2-sa;return articleDate(a).localeCompare(articleDate(b))});
@@ -750,6 +831,7 @@ if(type==="sc"){F.sc.delete(val)}else if(el.id==="dateChip"){dateFilter.year=nul
 buildSidebar();resetPage();render()})});
 var visible=f.slice(0,(currentPage+1)*pageSize);
 var g=document.getElementById("grid");
+g.classList.remove("search-results");
 if(visible.length===0){g.innerHTML="<div class='empty'>"+t("no_result")+"</div>";document.getElementById("loadMore").style.display="none";return}
 var gh="";
 for(var i=0;i<visible.length;i++){var a=visible[i];
@@ -766,15 +848,188 @@ var lm=document.getElementById("loadMore");
 if(f.length>visible.length){lm.style.display="block"}else{lm.style.display="none"}
 }
 
+/* Global full-text search. The local server answers from a SQLite FTS5 index
+   built over every stored page of all three sources; when that endpoint is
+   missing (static hosting) we fall back to matching titles and descriptions
+   already held in memory. */
+function clearSearch(){
+searchState.seq++;
+searchState.q="";searchState.results=[];searchState.counts={};searchState.total=0;
+searchState.loading=false;searchState.loadingMore=false;searchState.source="all";
+document.getElementById("search").value="";
+renderSearchBar();
+}
+
+function searchList(){
+if(searchState.source==="all")return searchState.results;
+return searchState.results.filter(function(r){return (r.a.source||"blog")===searchState.source});
+}
+
+function searchTotal(){
+if(searchState.source==="all"){var n=0;for(var k in searchState.counts)n+=searchState.counts[k];return n}
+return searchState.counts[searchState.source]||0;
+}
+
+function searchStatusText(){
+if(searchState.loading||searchState.loadingMore)return "<span class='sb-spin'></span>"+(lang==="zh"?"检索中":"Searching");
+var total=searchTotal(),shown=searchList().length;
+if(searchState.mode!=="fts"){
+var hint=lang==="zh"?"未连接本地服务，仅匹配标题与摘要":"Local server unavailable, matching titles and summaries only";
+return hint+" · <strong>"+total+"</strong>"
++(shown<total?(lang==="zh"?"，显示前 "+shown+" 条":", showing first "+shown):"");
+}
+if(lang==="zh")return "全文命中 <strong>"+total+"</strong> 条"+(shown<total?"，已载入 "+shown+" 条":"");
+return "<strong>"+total+"</strong> full-text matches"+(shown<total?", "+shown+" loaded":"");
+}
+
+function renderSearchBar(){
+var bar=document.getElementById("searchBar");
+if(!bar)return;
+if(!searchState.q){bar.style.display="none";bar.innerHTML="";return}
+bar.style.display="flex";
+var c=searchState.counts||{},all=0;
+for(var k in c)all+=c[k];
+var facets=[["all",lang==="zh"?"全部":"All",all],["blog",lang==="zh"?"博客":"Blog",c.blog||0],["website",lang==="zh"?"官网":"Website",c.website||0],["docs",lang==="zh"?"文档":"Docs",c.docs||0]];
+var h="";
+for(var i=0;i<facets.length;i++){
+h+="<span class='sb-pill"+(searchState.source===facets[i][0]?" active":"")+"' data-src='"+facets[i][0]+"'>"+facets[i][1]+"<span class='n'>"+facets[i][2]+"</span></span>";
+}
+h+="<span class='sb-status'>"+searchStatusText()+"</span>";
+bar.innerHTML=h;
+bar.querySelectorAll(".sb-pill").forEach(function(el){el.addEventListener("click",function(){
+if(searchState.source===el.dataset.src)return;
+searchState.source=el.dataset.src;resetPage();runSearch(searchState.q);
+})});
+}
+
+function localSearch(q,seq){
+var terms=q.toLowerCase().split(/\s+/).filter(Boolean);
+var out=[],counts={},matched=0;
+for(var i=0;i<A.length;i++){
+var a=A[i];if(!a||!a.s)continue;
+var src=a.source||"blog";
+var hay=((a.t||"")+" "+(a.tt||"")+" "+(a.ds||"")+" "+(a.sn||"")).toLowerCase();
+var hit=terms.length>0;
+for(var j=0;j<terms.length;j++){if(hay.indexOf(terms[j])<0){hit=false;break}}
+if(!hit)continue;
+counts[src]=(counts[src]||0)+1;
+matched++;
+// A one-letter query can match most of the archive; cap what reaches the DOM.
+if(out.length<LOCAL_SEARCH_CAP)out.push({a:a,sn:""});
+}
+if(seq!==searchState.seq)return;
+searchState.mode="local";searchState.counts=counts;searchState.results=out;
+searchState.total=matched;searchState.loading=false;
+renderSearchBar();render();
+}
+
+function searchUrl(q,offset){
+return "/api/search?q="+encodeURIComponent(q)+"&lang="+encodeURIComponent(lang)
++"&source="+encodeURIComponent(searchState.source)+"&limit=200&offset="+offset;
+}
+
+function runSearch(q){
+searchState.q=q;searchState.loading=true;
+renderSearchBar();render();
+var seq=++searchState.seq;
+if(searchState.api===false){localSearch(q,seq);return}
+fetch(searchUrl(q,0)).then(function(r){return r.json()}).then(function(d){
+if(seq!==searchState.seq)return;
+if(!d||d.ok!==true||d.mode!=="fts"){searchState.api=false;localSearch(q,seq);return}
+searchState.api=true;searchState.mode="fts";
+searchState.counts=d.counts||{};searchState.total=d.total||0;
+var out=[],list=d.results||[];
+for(var i=0;i<list.length;i++){
+var a=articleByKey[list[i].source+"::"+list[i].s];
+if(a)out.push({a:a,sn:list[i].sn||""});
+}
+searchState.results=out;searchState.loading=false;
+renderSearchBar();render();
+}).catch(function(){
+if(seq!==searchState.seq)return;
+searchState.api=false;localSearch(q,seq);
+});
+}
+
+function loadMoreSearch(){
+if(searchState.loading||searchState.loadingMore||searchState.mode!=="fts")return;
+var offset=searchState.results.length;
+var seq=++searchState.seq;
+searchState.loadingMore=true;
+renderSearchBar();
+fetch(searchUrl(searchState.q,offset)).then(function(r){return r.json()}).then(function(d){
+if(seq!==searchState.seq)return;
+searchState.loadingMore=false;
+if(!d||d.ok!==true||d.mode!=="fts"){renderSearchBar();return}
+var seen={};
+for(var i=0;i<searchState.results.length;i++){
+var kept=searchState.results[i];seen[(kept.a.source||"blog")+"::"+kept.a.s]=1;
+}
+var list=d.results||[];
+for(var j=0;j<list.length;j++){
+var key=list[j].source+"::"+list[j].s;
+if(seen[key])continue;
+seen[key]=1;
+var a=articleByKey[key];
+if(a)searchState.results.push({a:a,sn:list[j].sn||""});
+}
+searchState.counts=d.counts||searchState.counts;
+renderSearchBar();render();
+}).catch(function(){
+if(seq!==searchState.seq)return;
+searchState.loadingMore=false;renderSearchBar();
+});
+}
+
+function onSearchInput(){
+var v=document.getElementById("search").value.trim();
+clearTimeout(searchTimer);
+if(!v){clearSearch();resetPage();render();return}
+searchTimer=setTimeout(function(){resetPage();runSearch(v)},220);
+}
+
+function resultPath(a){
+try{return new URL(a.u).pathname.replace(/\/$/,"")}catch(e){return a.u||""}
+}
+
+function renderSearchResults(){
+var g=document.getElementById("grid");
+g.classList.add("search-results");
+document.getElementById("af").innerHTML="";
+var lm=document.getElementById("loadMore");
+lm.style.display="none";
+if(searchState.loading){g.innerHTML="";return}
+var list=searchList();
+if(list.length===0){g.innerHTML="<div class='empty'>"+t("no_result")+"</div>";return}
+var h="";
+for(var i=0;i<list.length;i++){
+var a=list[i].a,snip=list[i].sn,src=a.source||"blog";
+var meta=SOURCE_META[src]||{name:src,name_zh:src};
+var title=lang==="zh"?(a.tt||a.t||""):(a.t||"");
+var d=articleDate(a);
+h+="<div class='sres' data-slug='"+esc(a.s)+"' data-url='"+esc(a.u||"")+"' data-source='"+src+"'>"
++"<div class='sres-top'><span class='source-badge "+src+"'>"+esc(lang==="zh"?meta.name_zh:meta.name)+"</span>"
++(d?"<span class='sres-date'>"+esc(formatDate(d))+"</span>":"")+"</div>"
++"<div class='sres-title'>"+esc(title)+"</div>"
++(snip?"<div class='sres-snip'>"+snip+"</div>":"")
++"<div class='sres-path'>"+esc(resultPath(a))+"</div></div>";
+}
+g.innerHTML=h;
+if(searchState.mode==="fts"&&searchState.results.length<searchTotal())lm.style.display="block";
+}
+
 function esc(s){return(s||"").replace(/</g,"&lt;").replace(/>/g,"&gt;")}
 
 document.getElementById("themeBtn").addEventListener("click",function(){var cur=document.documentElement.getAttribute("data-theme");applyTheme(cur==="dark"?"light":"dark")});
 document.querySelectorAll("#langToggle span[data-lang]").forEach(function(el){el.addEventListener("click",function(){lang=el.dataset.lang;applyLang()})});
-document.getElementById("search").addEventListener("input",function(){resetPage();render()});
+document.getElementById("search").addEventListener("input",onSearchInput);
 document.getElementById("sortBy").addEventListener("change",function(){resetPage();render()});
 document.getElementById("yearSelect").addEventListener("change",function(){dateFilter.year=this.value||null;dateFilter.month=null;buildMonthSelect();resetPage();render()});
 document.getElementById("monthSelect").addEventListener("change",function(){dateFilter.month=this.value||null;resetPage();render()});
-document.getElementById("loadMoreBtn").addEventListener("click",function(){currentPage++;render()});
+document.getElementById("loadMoreBtn").addEventListener("click",function(){
+if(searchState.q){loadMoreSearch();return}
+currentPage++;render();
+});
 document.getElementById("sidebarOverlay").addEventListener("click",function(){document.getElementById("sidebar").classList.remove("open");document.getElementById("sidebarOverlay").classList.remove("show")});
 
 
@@ -833,25 +1088,32 @@ function bindModalFrameLinks(){
 try{
 var doc=modalFrame.contentDocument;
 if(!doc)return;
+fixDocsAnchors(modalFrame,doc);
 doc.addEventListener("click",function(e){
 var link=e.target&&e.target.closest?e.target.closest("a[href]"):null;
 if(!link||e.defaultPrevented)return;
 var raw=link.getAttribute("href");
 if(!raw||raw.charAt(0)==="#"||/^(mailto:|tel:|javascript:)/i.test(raw))return;
-var key=normalizeArchiveUrl(new URL(raw,modalFrame.src).href);
-if(!key)return;
-var article=localArticleByUrl[key];
+// Archived pages keep root-relative hrefs such as /docs/foundry/..., which
+// resolve against this host. Use the page's original URL as the base instead.
+var base=modalOrig.getAttribute("href")||modalFrame.src;
+var resolved;
+try{resolved=new URL(raw,base)}catch(err){return}
+var article=lookupLocalArticle(resolved);
 if(article){
 e.preventDefault();e.stopPropagation();
 openArticle(article.s,lang==="zh"?(article.tt||article.t):article.t,article.u,article.source);
-}else{
+}else if(/(^|\.)palantir\.com$/.test(resolved.hostname)){
 link.target="_blank";
 }
 },true);
 }catch(e){}
 }
 modalFrame.addEventListener("load",bindModalFrameLinks);
-document.getElementById("grid").addEventListener("click",function(e){var card=e.target.closest(".card");if(!card)return;openArticle(card.dataset.slug,card.querySelector(".ttl").textContent,card.dataset.url,card.dataset.source||"blog")});
+document.getElementById("grid").addEventListener("click",function(e){
+var res=e.target.closest(".sres");
+if(res){openArticle(res.dataset.slug,res.querySelector(".sres-title").textContent,res.dataset.url,res.dataset.source||"blog");return}
+var card=e.target.closest(".card");if(!card)return;openArticle(card.dataset.slug,card.querySelector(".ttl").textContent,card.dataset.url,card.dataset.source||"blog")});
 
 /* Tag bar: independent from sidebar, shows all tags */
 function buildTagBar(){
@@ -869,6 +1131,7 @@ h+="<span class='tag-pill"+active+"' data-type='sc' data-val='"+tag+"'>"+display
 h+="<span class='tag-expand' id='tagExpand' style='display:none'>+</span>";
 tb.innerHTML=h;
 tb.querySelectorAll(".tag-pill").forEach(function(el){el.addEventListener("click",function(){
+clearSearch();
 var val=el.dataset.val;
 if(F.sc.has(val)){F.sc.clear()}else{F.sc.clear();F.sc.add(val)}
 buildSidebar();buildTagBar();resetPage();render();
@@ -900,7 +1163,9 @@ applyTheme("light");applyLang();
 window.__refreshData=function(newIdx){
 A=newIdx.articles||[];BC=newIdx.bc||{};SC=newIdx.sc||{};DT=newIdx.dt||{};tagFreq=newIdx.tag_freq||{};CAT_HIERARCHY=newIdx.cat_hierarchy||{};
 if(newIdx.tag_zh)for(var k in newIdx.tag_zh)TAG_ZH[k]=newIdx.tag_zh[k];
-buildYearSelect();buildMonthSelect();buildSidebar();buildTagBar();resetPage();render();
+rebuildArticleKeys();
+buildYearSelect();buildMonthSelect();buildSidebar();buildTagBar();resetPage();
+if(searchState.q)runSearch(searchState.q);else render();
 };
 
 }

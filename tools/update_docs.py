@@ -368,7 +368,7 @@ def parse_announcement_entries(path):
         return []
     with open(path, encoding="utf-8") as f:
         soup = BeautifulSoup(f.read(), "html.parser")
-    container = soup.select_one("div.ptcom-design__markdownDoc__1uarhel") or soup.body
+    container = soup.select_one('div[class*="ptcom-design__markdownDoc__"]') or soup.body
     if container is None:
         return []
 
@@ -405,7 +405,7 @@ def translated_announcement_titles(path):
         return {}
     with open(path, encoding="utf-8") as f:
         soup = BeautifulSoup(f.read(), "html.parser")
-    container = soup.select_one("div.ptcom-design__markdownDoc__1uarhel") or soup.body
+    container = soup.select_one('div[class*="ptcom-design__markdownDoc__"]') or soup.body
     if container is None:
         return {}
 
@@ -456,7 +456,7 @@ def collect_new_announcements():
     return new_entries
 
 
-def update_docs(workers=3, translate=True):
+def update_docs(workers=3, translate=True, check_all_etags=False):
     recovered = recover_stashed_pages()
     if recovered:
         log(f"Recovered {recovered} page(s) left in a stash by an earlier run")
@@ -494,6 +494,17 @@ def update_docs(workers=3, translate=True):
             new_lastmod = sitemap_entries[slug].get("lastmod", "")
             if new_lastmod and old_lastmod and new_lastmod != old_lastmod:
                 lastmod_changed_candidates.append(slug)
+
+    if check_all_etags:
+        # Palantir does change page bodies without bumping <lastmod>, and
+        # entries recorded before ETag tracking have no lastmod at all, so a
+        # lastmod-only filter lets those pages drift indefinitely. Sweep every
+        # local page instead. The first sweep only records ETags; changes
+        # surface from the second run onwards.
+        sweep = sorted(set(lastmod_changed_candidates)
+                       | {slug for slug in before if slug in sitemap_entries})
+        log(f"ETag sweep over all {len(sweep)} local pages")
+        lastmod_changed_candidates = sweep
 
     changed_candidates = set()
     etag_errors = []
@@ -623,8 +634,13 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--workers", type=int, default=3)
     parser.add_argument("--no-translate", action="store_true")
+    parser.add_argument("--check-all-etags", action="store_true",
+                        help="ETag-check every local page, not only those whose "
+                             "sitemap lastmod moved; catches content drift the "
+                             "sitemap does not report")
     args = parser.parse_args()
-    summary = update_docs(args.workers, translate=not args.no_translate)
+    summary = update_docs(args.workers, translate=not args.no_translate,
+                          check_all_etags=args.check_all_etags)
     log(
         f"Docs update complete: new={summary['new']} changed={summary['changed']} "
         f"translation={summary['translation']['status']}"

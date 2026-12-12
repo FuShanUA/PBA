@@ -27,6 +27,24 @@ def categorize(url_path):
     sub = " > ".join(sub_parts)
     return cat, [sub]
 
+def usable_zh_title(en_title, zh_title):
+    """Reject a translated <h1> that is really a sentence from elsewhere on the page.
+
+    A misaligned translation batch once wrote body text into heading nodes, and
+    since the shared text cache is keyed by source text the same garbage became
+    the index title of every page carrying that heading. Falling back to the
+    English title keeps the listing readable if that ever happens again.
+    """
+    if not zh_title:
+        return False
+    body = zh_title.strip()
+    if body.endswith(("。", "，", "、", "；")):
+        return False
+    if any(p in body for p in "。，、"):
+        return False
+    return len(body) <= max(3 * len(en_title or ""), len(en_title or "") + 20)
+
+
 def main():
     articles = []
     for slug in sorted(os.listdir(CONTENT_DIR)):
@@ -45,7 +63,7 @@ def main():
             with open(zh_path, "r", encoding="utf-8") as f:
                 zh_html = f.read()
             zh_h1 = extract_h1(zh_html)
-            if zh_h1:
+            if usable_zh_title(title, zh_h1):
                 zh_title = zh_h1
         meta_path = os.path.join(page_dir, "meta.json")
         url = ""

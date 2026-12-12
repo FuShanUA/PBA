@@ -565,6 +565,51 @@ def chunk_text_entries(entries):
     flush()
     return chunks
 
+# Sentence terminators. A Chinese comma or enumeration comma is normal in the
+# rendering of an inline fragment, so only these mark a fragment as a sentence.
+TERMINAL_PUNCT = "。！？"
+
+
+def _cjk_count(text):
+    return sum(1 for ch in text if "\u4e00" <= ch <= "\u9fff")
+
+
+def plausible_pair(source, translated):
+    """Reject misaligned batch responses before they reach the shared cache.
+
+    The API is asked to echo each node's id, and the id check passes even when
+    the texts come back shifted, so a short label can get paired with a long
+    sentence from elsewhere on the page. Because the text cache is keyed by
+    source and shared across every page, one such pair then spreads to every
+    page containing that node.
+
+    Two signals separate that from legitimate inline fragments, whose Chinese
+    rendering also carries commas and runs longer than the source when it keeps
+    English product names: a source that is not a sentence must not come back
+    as one, and the Chinese character count must stay in proportion to the
+    source. Counting only CJK characters stops retained English terms such as
+    "Developer Console" from inflating the ratio.
+    """
+    if not source or not translated:
+        return False
+    if _cjk_count(translated) * 4 < len(translated):
+        return True
+    src = source.strip()
+    dst = translated.strip()
+    if not src or not dst:
+        return False
+    # An inline fragment can span a sentence boundary, so a terminator anywhere
+    # in the source licenses one in the translation. The corrupted pairs this
+    # guards against are short standalone labels, which carry no punctuation.
+    source_is_sentence = (any(p in src for p in ".!?") or len(src) > 60)
+    if not source_is_sentence and any(p in dst for p in TERMINAL_PUNCT):
+        return False
+    cjk = _cjk_count(dst)
+    if len(src) <= 30 and cjk > 12 and cjk > 3.0 * len(src):
+        return False
+    return True
+
+
 def parse_translation_response(raw):
     text = (raw or "").strip()
     if text.startswith("```"):
@@ -652,6 +697,8 @@ def record_text_translations(items, translations):
         for item in items:
             source = str(item.get("text", ""))
             translated = translations.get(str(item.get("id")))
+            if not plausible_pair(source, translated or ""):
+                continue
             if source and translated and cache.get(source) != translated:
                 cache[source] = translated
                 changed = True
@@ -702,6 +749,7 @@ def translate_chunk_with_fallback(
 
     def request_and_apply(batch, phase):
         requested_ids = {str(item["id"]) for item in batch}
+        sources_by_id = {str(item["id"]): item.get("text", "") for item in batch}
         raw = call_api(
             client,
             json.dumps({"translations": batch}, ensure_ascii=False),
@@ -713,11 +761,23 @@ def translate_chunk_with_fallback(
             return
         try:
             returned = parse_translation_response(raw)
-            valid = {
-                str(key): str(value)
-                for key, value in returned.items()
-                if str(key) in requested_ids and str(value).strip()
-            }
+            valid = {}
+            for key, value in returned.items():
+                key, value = str(key), str(value)
+                if key not in requested_ids or not value.strip():
+                    continue
+                source_text = sources_by_id.get(key, "")
+                if not plausible_pair(source_text, value):
+                    # Leaving the id unset makes the repair pass retry it, and
+                    # a chunk that never comes back fails loudly instead of
+                    # writing a wrong sentence into the page and the cache.
+                    print(
+                        f"Rejected implausible translation ({slug} id={key}): "
+                        f"{source_text[:32]!r} -> {value[:40]!r}",
+                        flush=True,
+                    )
+                    continue
+                valid[key] = value
             if not valid:
                 return
             with CACHE_LOCK:

@@ -18,7 +18,8 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 CONTENT_DIR = os.path.join(ROOT, "content", "docs")
 SITEMAP_PATH = os.path.join(ROOT, "data", "docs_sitemap.xml")
 NAV_PATH = os.path.join(ROOT, "data", "docs_nav_tree.json")
-CONTENT_SELECTOR = "div.ptcom-design__markdownDoc__1uarhel"
+# Class hash changes whenever Palantir rebuilds its frontend; match by prefix.
+CONTENT_SELECTOR = 'div[class*="ptcom-design__markdownDoc__"]'
 PRODUCT_PREFIXES = ("/docs/foundry/", "/docs/apollo/", "/docs/gotham/")
 EXCLUDED_PATHS = {
     "/docs/foundry/",
@@ -164,14 +165,23 @@ def links_in_local_pages(pages):
 
 def extract_content(html):
     soup = BeautifulSoup(html, "lxml")
-    el = soup.select_one(CONTENT_SELECTOR)
-    if not el:
+    matches = soup.select(CONTENT_SELECTOR)
+    if not matches:
         return None, None
-    title = el.select_one("h1")
+    # Some pages split the body across several markdownDoc containers (tab
+    # panels, embedded API references). Taking only the first one archived a
+    # stub for pages like /docs/foundry/api/v2/general/overview/sdks/.
+    title = None
+    for el in matches:
+        title = el.select_one("h1")
+        if title:
+            break
     title_text = title.get_text(" ", strip=True) if title else soup.title.get_text(" ", strip=True)
     if not title_text or "Page Not Found" in title_text:
         return None, None
-    return title_text, str(el)
+    if len(matches) == 1:
+        return title_text, str(matches[0])
+    return title_text, "\n".join(str(el) for el in matches)
 
 
 def fetch_page(url):

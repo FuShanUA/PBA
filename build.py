@@ -6,6 +6,16 @@ import json, os, glob
 ROOT = os.path.dirname(os.path.abspath(__file__))
 SOURCES_DIR = os.path.join(ROOT, "data", "sources")
 OUTPUT_PATH = os.path.join(ROOT, "data", "index.json")
+ALIAS_PATH = os.path.join(ROOT, "data", "url_aliases.json")
+
+
+def load_url_aliases():
+    """Old -> current palantir.com path, resolved by tools/resolve_url_aliases.py."""
+    try:
+        with open(ALIAS_PATH, encoding="utf-8") as f:
+            return json.load(f).get("aliases", {}) or {}
+    except Exception:
+        return {}
 
 def load_sources():
     """Load all source JSON files from data/sources/."""
@@ -116,6 +126,7 @@ def build_index(sources):
         "tag_freq": tag_freq,
         "cat_hierarchy": cat_hierarchy,
         "tag_zh": tag_zh,
+        "url_aliases": load_url_aliases(),
     }
     return index
 
