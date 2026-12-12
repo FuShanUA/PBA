@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Group relative policy optimization trainer</title>
+<style>
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;max-width:760px;margin:0 auto;padding:40px 20px;line-height:1.7;color:#242424}
+h1{font-size:1.8em;margin-bottom:8px}
+h2{font-size:1.4em;margin-top:24px}
+h3{font-size:1.2em;margin-top:20px}
+img{max-width:100%;height:auto;border-radius:8px}
+pre{overflow-x:auto;background:#f5f5f5;padding:16px;border-radius:8px}
+code{background:#f5f5f5;padding:2px 6px;border-radius:4px;font-size:0.9em}
+a{color:#1a8917}
+table{border-collapse:collapse;width:100%}
+th,td{border:1px solid #ddd;padding:8px;text-align:left}
+</style>
+</head>
+<body>
+<article>
+<div class="ptcom-design__markdownDoc__9mtcec" data-pagefind-body="true"><h1 data-pagefind-weight="1" id="user-content-group-relative-policy-optimization-trainer" level="1" node="[object Object]"><a aria-hidden="true" aria-label="Copy link to section" class="autolink-header" href="#group-relative-policy-optimization-trainer" tabindex="-1"><svg class="autolink-img" fill="currentColor" height="25" viewbox="0 0 25 25" width="25" xmlns="http://www.w3.org/2000/svg"><path d="M20.368,10.29l-1.839,1.84a.75.75,0,1,1-1.061-1.06l1.84-1.841a3.214,3.214,0,0,0,0-4.539,3.286,3.286,0,0,0-4.538,0L11.411,8.05a2.3,2.3,0,0,0-.3.357,3.188,3.188,0,0,0,.3,4.183.75.75,0,1,1-1.061,1.06,4.664,4.664,0,0,1-.474-6.094,3.625,3.625,0,0,1,.474-.566l3.359-3.36a4.709,4.709,0,1,1,6.659,6.66Zm-7.779.06a.749.749,0,0,0,0,1.06,3.172,3.172,0,0,1,.749,3.353,3.068,3.068,0,0,1-.749,1.187L9.23,19.31a3.286,3.286,0,0,1-4.538,0,3.214,3.214,0,0,1,0-4.539l1.84-1.841a.75.75,0,1,0-1.061-1.06L3.632,13.71a4.709,4.709,0,1,0,6.659,6.66l3.359-3.36a4.546,4.546,0,0,0,1.105-1.756,4.712,4.712,0,0,0-1.105-4.9A.75.75,0,0,0,12.589,10.35Z"></path></svg></a>Group relative policy optimization trainer</h1>
+<p>Choose group relative policy optimization (GRPO) when you can measure whether an agent succeeds at a task. The trainer runs several attempts from the same starting condition, scores each rollout, and uses the relative rewards in the group to improve the model.</p>
+<p>You provide three inputs: a pro-code agent built with the <a href="/docs/foundry/agent-sdk/overview/">Agent SDK</a>, a dataset of <strong>agent starting conditions</strong>, and a <strong>scoring function</strong>. You do not need to supply a target response or a chosen/rejected pair for every row.</p>
+<h2 data-pagefind-weight="0.9" id="user-content-prerequisites" level="2" node="[object Object]"><a aria-hidden="true" aria-label="Copy link to section" class="autolink-header" href="#prerequisites" tabindex="-1"><svg class="autolink-img" fill="currentColor" height="25" viewbox="0 0 25 25" width="25" xmlns="http://www.w3.org/2000/svg"><path d="M20.368,10.29l-1.839,1.84a.75.75,0,1,1-1.061-1.06l1.84-1.841a3.214,3.214,0,0,0,0-4.539,3.286,3.286,0,0,0-4.538,0L11.411,8.05a2.3,2.3,0,0,0-.3.357,3.188,3.188,0,0,0,.3,4.183.75.75,0,1,1-1.061,1.06,4.664,4.664,0,0,1-.474-6.094,3.625,3.625,0,0,1,.474-.566l3.359-3.36a4.709,4.709,0,1,1,6.659,6.66Zm-7.779.06a.749.749,0,0,0,0,1.06,3.172,3.172,0,0,1,.749,3.353,3.068,3.068,0,0,1-.749,1.187L9.23,19.31a3.286,3.286,0,0,1-4.538,0,3.214,3.214,0,0,1,0-4.539l1.84-1.841a.75.75,0,1,0-1.061-1.06L3.632,13.71a4.709,4.709,0,1,0,6.659,6.66l3.359-3.36a4.546,4.546,0,0,0,1.105-1.756,4.712,4.712,0,0,0-1.105-4.9A.75.75,0,0,0,12.589,10.35Z"></path></svg></a>Prerequisites</h2>
+<p>Before you begin, confirm that you have the following:</p>
+<ul>
+<li>Access to the trainer and a supported base model in Model Studio. Enrollment administrators choose which base models are available by enabling their <a href="/docs/foundry/aip/enable-aip-features/#enable-llms">model families</a> in Control Panel.</li>
+<li>A project with an assigned GPU <a href="/docs/foundry/resource-management/resource-queues/">resource queue</a>. Review <a href="/docs/foundry/model-studio/configuration-compute-resources/#gpu">GPU configuration</a> before starting training.</li>
+<li>The <code>model-studio-lm-finetuning</code> Python package in your environment to run the dataset examples. Contact Palantir Support if the package is unavailable.</li>
+</ul>
+<h2 data-pagefind-weight="0.9" id="user-content-prepare-your-agent" level="2" node="[object Object]"><a aria-hidden="true" aria-label="Copy link to section" class="autolink-header" href="#prepare-your-agent" tabindex="-1"><svg class="autolink-img" fill="currentColor" height="25" viewbox="0 0 25 25" width="25" xmlns="http://www.w3.org/2000/svg"><path d="M20.368,10.29l-1.839,1.84a.75.75,0,1,1-1.061-1.06l1.84-1.841a3.214,3.214,0,0,0,0-4.539,3.286,3.286,0,0,0-4.538,0L11.411,8.05a2.3,2.3,0,0,0-.3.357,3.188,3.188,0,0,0,.3,4.183.75.75,0,1,1-1.061,1.06,4.664,4.664,0,0,1-.474-6.094,3.625,3.625,0,0,1,.474-.566l3.359-3.36a4.709,4.709,0,1,1,6.659,6.66Zm-7.779.06a.749.749,0,0,0,0,1.06,3.172,3.172,0,0,1,.749,3.353,3.068,3.068,0,0,1-.749,1.187L9.23,19.31a3.286,3.286,0,0,1-4.538,0,3.214,3.214,0,0,1,0-4.539l1.84-1.841a.75.75,0,1,0-1.061-1.06L3.632,13.71a4.709,4.709,0,1,0,6.659,6.66l3.359-3.36a4.546,4.546,0,0,0,1.105-1.756,4.712,4.712,0,0,0-1.105-4.9A.75.75,0,0,0,12.589,10.35Z"></path></svg></a>Prepare your agent</h2>
+<p>Use a pro-code agent built with the <a href="/docs/foundry/agent-sdk/overview/">Agent SDK</a> that can perform the task you want to improve. Start with the <a href="/docs/foundry/agent-sdk/getting-started/">Agent SDK getting started guide</a> if you do not already have one. Make the agent available for selection in Model Studio and verify its instructions, tools, and starting arguments before training.</p>
+<p>If the published agent function's security scope includes one Ontology, the trainer creates a separate <a href="/docs/foundry/ontology/overview-ontology-scenario/">Ontology scenario</a> for each rollout. Edits made through the agent's scenario client stay in that scenario. To grade those edits, <a href="#score-ontology-edits-in-the-rollouts-scenario">read the rollout's scenario in the scorer</a>. If the scope omits the Ontology, the agent runs without a scenario. If the scope includes more than one Ontology, training fails during setup.</p>
+<p>The city-name example uses a message-only starting condition with empty session arguments. For tasks that edit Ontology objects, the optional reset recipe adds session arguments and a startup Action.</p>
+<h2 data-pagefind-weight="0.9" id="user-content-create-the-agent-input-dataset" level="2" node="[object Object]"><a aria-hidden="true" aria-label="Copy link to section" class="autolink-header" href="#create-the-agent-input-dataset" tabindex="-1"><svg class="autolink-img" fill="currentColor" height="25" viewbox="0 0 25 25" width="25" xmlns="http://www.w3.org/2000/svg"><path d="M20.368,10.29l-1.839,1.84a.75.75,0,1,1-1.061-1.06l1.84-1.841a3.214,3.214,0,0,0,0-4.539,3.286,3.286,0,0,0-4.538,0L11.411,8.05a2.3,2.3,0,0,0-.3.357,3.188,3.188,0,0,0,.3,4.183.75.75,0,1,1-1.061,1.06,4.664,4.664,0,0,1-.474-6.094,3.625,3.625,0,0,1,.474-.566l3.359-3.36a4.709,4.709,0,1,1,6.659,6.66Zm-7.779.06a.749.749,0,0,0,0,1.06,3.172,3.172,0,0,1,.749,3.353,3.068,3.068,0,0,1-.749,1.187L9.23,19.31a3.286,3.286,0,0,1-4.538,0,3.214,3.214,0,0,1,0-4.539l1.84-1.841a.75.75,0,1,0-1.061-1.06L3.632,13.71a4.709,4.709,0,1,0,6.659,6.66l3.359-3.36a4.546,4.546,0,0,0,1.105-1.756,4.712,4.712,0,0,0-1.105-4.9A.75.75,0,0,0,12.589,10.35Z"></path></svg></a>Create the agent input dataset</h2>
+<p>Use <code>model-studio-lm-finetuning</code> in a <a href="/docs/foundry/transforms-python/overview/">Python transform</a>. Each row describes one task that the trainer will attempt multiple times:</p>
+<pre><div class="ptcom-design__wrapper__12wpwnx" data-pagefind-weight="0.5"><span class="ptcom-design__clipboard__1l1gb20 ptcom-design__clipboard__12wpwnx"><span class="ptcom-design__confirmation__1l1gb20" data-pagefind-ignore="true">Copied!</span><svg aria-hidden="true" aria-label="clipboard" data-view-component="true" height="16" version="1.1" viewbox="0 0 16 16" width="16"><path d="M0 6.75C0 5.784.784 5 1.75 5h1.5a.75.75 0 010 1.5h-1.5a.25.25 0 00-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 00.25-.25v-1.5a.75.75 0 011.5 0v1.5A1.75 1.75 0 019.25 16h-7.5A1.75 1.75 0 010 14.25v-7.5z" fill="currentColor" fill-rule="evenodd"></path><path d="M5 1.75C5 .784 5.784 0 6.75 0h7.5C15.216 0 16 .784 16 1.75v7.5A1.75 1.75 0 0114.25 11h-7.5A1.75 1.75 0 015 9.25v-7.5zm1.75-.25a.25.25 0 00-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 00.25-.25v-7.5a.25.25 0 00-.25-.25h-7.5z" fill="currentColor" fill-rule="evenodd"></path></svg></span><div style="text-align:left;white-space:pre;word-spacing:normal;word-break:normal;word-wrap:normal;color:#c3cee3;background:#263238;font-family:'SF Mono', Menlo, Consolas, Monaco, Inconsolata, 'Fira Mono', 'Droid Sans Mono', 'Source Code Pro', monospace;font-size:14px;line-height:1.5em;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-hyphens:none;-moz-hyphens:none;-ms-hyphens:none;hyphens:none;overflow:auto;position:relative;margin:0;padding:0.75em"><code style="text-align:left;white-space:pre;word-spacing:normal;word-break:normal;word-wrap:normal;color:#c3cee3;background:#263238;font-family:'SF Mono', Menlo, Consolas, Monaco, Inconsolata, 'Fira Mono', 'Droid Sans Mono', 'Source Code Pro', monospace;font-size:14px;line-height:1.5em;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-hyphens:none;-moz-hyphens:none;-ms-hyphens:none;hyphens:none;float:left;padding-right:10px"><span class="react-syntax-highlighter-line-number">1
+</span><span class="react-syntax-highlighter-line-number">2
+</span><span class="react-syntax-highlighter-line-number">3
+</span><span class="react-syntax-highlighter-line-number">4
+</span><span class="react-syntax-highlighter-line-number">5
+</span><span class="react-syntax-highlighter-line-number">6
+</span><span class="react-syntax-highlighter-line-number">7
+</span><span class="react-syntax-highlighter-line-number">8
+</span><span class="react-syntax-highlighter-line-number">9
+</span><span class="react-syntax-highlighter-line-number">10
+</span><span class="react-syntax-highlighter-line-number">11
+</span><span class="react-syntax-highlighter-line-number">12
+</span><span class="react-syntax-highlighter-line-number">13
+</span><span class="react-syntax-highlighter-line-number">14
+</span><span class="react-syntax-highlighter-line-number">15
+</span><span class="react-syntax-highlighter-line-number">16
+</span><span class="react-syntax-highlighter-line-number">17
+</span><span class="react-syntax-highlighter-line-number">18
+</span><span class="react-syntax-highlighter-line-number">19
+</span><span class="react-syntax-highlighter-line-number">20
+</span><span class="react-syntax-highlighter-line-number">21
+</span><span class="react-syntax-highlighter-line-number">22
+</span><span class="react-syntax-highlighter-line-number">23
+</span><span class="react-syntax-highlighter-line-number">24
+</span><span class="react-syntax-highlighter-line-number">25
+</span><span class="react-syntax-highlighter-line-number">26
+</span><span class="react-syntax-highlighter-line-number">27
+</span><span class="react-syntax-highlighter-line-number">28
+</span></code><code class="language-python" style="white-space:pre;text-align:left;word-spacing:normal;word-break:normal;word-wrap:normal;color:#c3cee3;background:#263238;font-family:'SF Mono', Menlo, Consolas, Monaco, Inconsolata, 'Fira Mono', 'Droid Sans Mono', 'Source Code Pro', monospace;font-size:14px;line-height:1.5em;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-hyphens:none;-moz-hyphens:none;-ms-hyphens:none;hyphens:none">from transforms.api import Output, transform
+
+from model_studio_lm_finetuning import UserMessage
+from model_studio_lm_finetuning.rl import (
+    AgentEngineGRPODataset,
+    AgentEngineGRPOInput,
+    AgentMessageStart,
+)
+
+
+@transform.using(
+    output=Output("/your/project/datasets/grpo_agent_inputs"),
+)
+def compute(output):
+    dataset = AgentEngineGRPODataset.from_inputs([
+        AgentEngineGRPOInput(
+            start=AgentMessageStart(
+                user_message=UserMessage.create(
+                    f"What is the capital of {country}? "
+                    "Return only the city name, without punctuation."
+                ),
+            ),
+            metadata={"expected_answer": capital},
+        )
+        for country, capital in [("France", "Paris"), ("Germany", "Berlin")]
+    ])
+
+    dataset.write_to_dataset(output)</code></div></div></pre>
+<p>Replace the output path and sample tasks with your own. Two starting inputs allow an automatic validation split; use a larger set of representative tasks for meaningful training and evaluation.</p>
+<p>The helper writes a structured <code>start</code> column and a <code>metadata</code> column containing a JSON-encoded object. In Model Studio, map <strong>Agent start</strong> to <code>start</code> and <strong>Scoring metadata</strong> to <code>metadata</code>.</p>
+<p>Metadata is passed to the reward function as <code>rollout.metadata</code>. Use it for expected outcomes or other grading context; it is separate from the starting message sent to the agent.</p>
+<h3 data-pagefind-weight="0.8" id="user-content-choose-a-starting-condition" level="3" node="[object Object]"><a aria-hidden="true" aria-label="Copy link to section" class="autolink-header" href="#choose-a-starting-condition" tabindex="-1"><svg class="autolink-img" fill="currentColor" height="25" viewbox="0 0 25 25" width="25" xmlns="http://www.w3.org/2000/svg"><path d="M20.368,10.29l-1.839,1.84a.75.75,0,1,1-1.061-1.06l1.84-1.841a3.214,3.214,0,0,0,0-4.539,3.286,3.286,0,0,0-4.538,0L11.411,8.05a2.3,2.3,0,0,0-.3.357,3.188,3.188,0,0,0,.3,4.183.75.75,0,1,1-1.061,1.06,4.664,4.664,0,0,1-.474-6.094,3.625,3.625,0,0,1,.474-.566l3.359-3.36a4.709,4.709,0,1,1,6.659,6.66Zm-7.779.06a.749.749,0,0,0,0,1.06,3.172,3.172,0,0,1,.749,3.353,3.068,3.068,0,0,1-.749,1.187L9.23,19.31a3.286,3.286,0,0,1-4.538,0,3.214,3.214,0,0,1,0-4.539l1.84-1.841a.75.75,0,1,0-1.061-1.06L3.632,13.71a4.709,4.709,0,1,0,6.659,6.66l3.359-3.36a4.546,4.546,0,0,0,1.105-1.756,4.712,4.712,0,0,0-1.105-4.9A.75.75,0,0,0,12.589,10.35Z"></path></svg></a>Choose a starting condition</h3>
+<p>Choose the starting condition that matches your task:</p>
+<ul>
+<li><code>AgentMessageStart(user_message=...)</code>: Create a session with empty arguments, then send the user message.</li>
+<li><code>AgentSessionStart(create_session_args={...})</code>: Create a session with arguments and let the agent's startup behavior drive execution.</li>
+<li><code>AgentSessionAndMessageStart(create_session_args={...}, user_message=...)</code>: Create a session with arguments, then send a user message.</li>
+</ul>
+<p>Import these types from <code>model_studio_lm_finetuning.rl</code>. Pass session arguments and metadata as Python dictionaries; the dataset helper handles their JSON serialization.</p>
+<h2 data-pagefind-weight="0.9" id="user-content-reset-ontology-state-between-attempts" level="2" node="[object Object]"><a aria-hidden="true" aria-label="Copy link to section" class="autolink-header" href="#reset-ontology-state-between-attempts" tabindex="-1"><svg class="autolink-img" fill="currentColor" height="25" viewbox="0 0 25 25" width="25" xmlns="http://www.w3.org/2000/svg"><path d="M20.368,10.29l-1.839,1.84a.75.75,0,1,1-1.061-1.06l1.84-1.841a3.214,3.214,0,0,0,0-4.539,3.286,3.286,0,0,0-4.538,0L11.411,8.05a2.3,2.3,0,0,0-.3.357,3.188,3.188,0,0,0,.3,4.183.75.75,0,1,1-1.061,1.06,4.664,4.664,0,0,1-.474-6.094,3.625,3.625,0,0,1,.474-.566l3.359-3.36a4.709,4.709,0,1,1,6.659,6.66Zm-7.779.06a.749.749,0,0,0,0,1.06,3.172,3.172,0,0,1,.749,3.353,3.068,3.068,0,0,1-.749,1.187L9.23,19.31a3.286,3.286,0,0,1-4.538,0,3.214,3.214,0,0,1,0-4.539l1.84-1.841a.75.75,0,1,0-1.061-1.06L3.632,13.71a4.709,4.709,0,1,0,6.659,6.66l3.359-3.36a4.546,4.546,0,0,0,1.105-1.756,4.712,4.712,0,0,0-1.105-4.9A.75.75,0,0,0,12.589,10.35Z"></path></svg></a>Reset Ontology state between attempts</h2>
+<p>If your agent edits Ontology objects, each attempt needs the same starting conditions. For example, an agent that resolves a ticket should start with an open ticket every time. If the ticket is already resolved in the base Ontology, a fresh scenario also starts with a resolved ticket. The city-name example above does not edit objects and needs no reset.</p>
+<p>If your task needs a specific baseline, pass a custom <code>resetOntologyState</code> argument from the training dataset. Your agent can use it at session startup to run an Action that prepares the ticket in the rollout's scenario before the model starts.</p>
+<h3 data-pagefind-weight="0.8" id="user-content-add-a-startup-reset-to-the-agent" level="3" node="[object Object]"><a aria-hidden="true" aria-label="Copy link to section" class="autolink-header" href="#add-a-startup-reset-to-the-agent" tabindex="-1"><svg class="autolink-img" fill="currentColor" height="25" viewbox="0 0 25 25" width="25" xmlns="http://www.w3.org/2000/svg"><path d="M20.368,10.29l-1.839,1.84a.75.75,0,1,1-1.061-1.06l1.84-1.841a3.214,3.214,0,0,0,0-4.539,3.286,3.286,0,0,0-4.538,0L11.411,8.05a2.3,2.3,0,0,0-.3.357,3.188,3.188,0,0,0,.3,4.183.75.75,0,1,1-1.061,1.06,4.664,4.664,0,0,1-.474-6.094,3.625,3.625,0,0,1,.474-.566l3.359-3.36a4.709,4.709,0,1,1,6.659,6.66Zm-7.779.06a.749.749,0,0,0,0,1.06,3.172,3.172,0,0,1,.749,3.353,3.068,3.068,0,0,1-.749,1.187L9.23,19.31a3.286,3.286,0,0,1-4.538,0,3.214,3.214,0,0,1,0-4.539l1.84-1.841a.75.75,0,1,0-1.061-1.06L3.632,13.71a4.709,4.709,0,1,0,6.659,6.66l3.359-3.36a4.546,4.546,0,0,0,1.105-1.756,4.712,4.712,0,0,0-1.105-4.9A.75.75,0,0,0,12.589,10.35Z"></path></svg></a>Add a startup reset to the agent</h3>
+<p>In the TypeScript Agent SDK template, <code>createSession</code> is synchronous. Run the Action in a context-item effect, and keep that item pending until the Action finishes. This blocks model generation even if the initial user message arrives while setup is running.</p>
+<p>Add this helper to your agent project. <code>resetTrainingCase</code> is an <strong>example Action you implement and import through your generated Ontology SDK</strong>. Its <code>caseId</code> and <code>workspaceId</code> parameters identify the baseline and session-specific working objects. Replace the SDK import and Action name with your own.</p>
+<pre><div class="ptcom-design__wrapper__12wpwnx" data-pagefind-weight="0.5"><span class="ptcom-design__clipboard__1l1gb20 ptcom-design__clipboard__12wpwnx"><span class="ptcom-design__confirmation__1l1gb20" data-pagefind-ignore="true">Copied!</span><svg aria-hidden="true" aria-label="clipboard" data-view-component="true" height="16" version="1.1" viewbox="0 0 16 16" width="16"><path d="M0 6.75C0 5.784.784 5 1.75 5h1.5a.75.75 0 010 1.5h-1.5a.25.25 0 00-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 00.25-.25v-1.5a.75.75 0 011.5 0v1.5A1.75 1.75 0 019.25 16h-7.5A1.75 1.75 0 010 14.25v-7.5z" fill="currentColor" fill-rule="evenodd"></path><path d="M5 1.75C5 .784 5.784 0 6.75 0h7.5C15.216 0 16 .784 16 1.75v7.5A1.75 1.75 0 0114.25 11h-7.5A1.75 1.75 0 015 9.25v-7.5zm1.75-.25a.25.25 0 00-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 00.25-.25v-7.5a.25.25 0 00-.25-.25h-7.5z" fill="currentColor" fill-rule="evenodd"></path></svg></span><div style="text-align:left;white-space:pre;word-spacing:normal;word-break:normal;word-wrap:normal;color:#c3cee3;background:#263238;font-family:'SF Mono', Menlo, Consolas, Monaco, Inconsolata, 'Fira Mono', 'Droid Sans Mono', 'Source Code Pro', monospace;font-size:14px;line-height:1.5em;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-hyphens:none;-moz-hyphens:none;-ms-hyphens:none;hyphens:none;overflow:auto;position:relative;margin:0;padding:0.75em"><code style="text-align:left;white-space:pre;word-spacing:normal;word-break:normal;word-wrap:normal;color:#c3cee3;background:#263238;font-family:'SF Mono', Menlo, Consolas, Monaco, Inconsolata, 'Fira Mono', 'Droid Sans Mono', 'Source Code Pro', monospace;font-size:14px;line-height:1.5em;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-hyphens:none;-moz-hyphens:none;-ms-hyphens:none;hyphens:none;float:left;padding-right:10px"><span class="react-syntax-highlighter-line-number">1
+</span><span class="react-syntax-highlighter-line-number">2
+</span><span class="react-syntax-highlighter-line-number">3
+</span><span class="react-syntax-highlighter-line-number">4
+</span><span class="react-syntax-highlighter-line-number">5
+</span><span class="react-syntax-highlighter-line-number">6
+</span><span class="react-syntax-highlighter-line-number">7
+</span><span class="react-syntax-highlighter-line-number">8
+</span><span class="react-syntax-highlighter-line-number">9
+</span><span class="react-syntax-highlighter-line-number">10
+</span><span class="react-syntax-highlighter-line-number">11
+</span><span class="react-syntax-highlighter-line-number">12
+</span><span class="react-syntax-highlighter-line-number">13
+</span><span class="react-syntax-highlighter-line-number">14
+</span><span class="react-syntax-highlighter-line-number">15
+</span><span class="react-syntax-highlighter-line-number">16
+</span><span class="react-syntax-highlighter-line-number">17
+</span><span class="react-syntax-highlighter-line-number">18
+</span><span class="react-syntax-highlighter-line-number">19
+</span><span class="react-syntax-highlighter-line-number">20
+</span><span class="react-syntax-highlighter-line-number">21
+</span><span class="react-syntax-highlighter-line-number">22
+</span><span class="react-syntax-highlighter-line-number">23
+</span><span class="react-syntax-highlighter-line-number">24
+</span><span class="react-syntax-highlighter-line-number">25
+</span><span class="react-syntax-highlighter-line-number">26
+</span><span class="react-syntax-highlighter-line-number">27
+</span><span class="react-syntax-highlighter-line-number">28
+</span><span class="react-syntax-highlighter-line-number">29
+</span><span class="react-syntax-highlighter-line-number">30
+</span><span class="react-syntax-highlighter-line-number">31
+</span><span class="react-syntax-highlighter-line-number">32
+</span><span class="react-syntax-highlighter-line-number">33
+</span><span class="react-syntax-highlighter-line-number">34
+</span><span class="react-syntax-highlighter-line-number">35
+</span><span class="react-syntax-highlighter-line-number">36
+</span><span class="react-syntax-highlighter-line-number">37
+</span><span class="react-syntax-highlighter-line-number">38
+</span><span class="react-syntax-highlighter-line-number">39
+</span><span class="react-syntax-highlighter-line-number">40
+</span><span class="react-syntax-highlighter-line-number">41
+</span><span class="react-syntax-highlighter-line-number">42
+</span><span class="react-syntax-highlighter-line-number">43
+</span></code><code class="language-typescript" style="white-space:pre;text-align:left;word-spacing:normal;word-break:normal;word-wrap:normal;color:#c3cee3;background:#263238;font-family:'SF Mono', Menlo, Consolas, Monaco, Inconsolata, 'Fira Mono', 'Droid Sans Mono', 'Source Code Pro', monospace;font-size:14px;line-height:1.5em;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-hyphens:none;-moz-hyphens:none;-ms-hyphens:none;hyphens:none">// resetState.ts
+import { getClient } from "@palantir/agents-core";
+import {
+  RenderResult,
+  zodContextItem,
+  zodContextItemEffect,
+  zodContextItemEvent,
+} from "@palantir/agents";
+import { resetTrainingCase } from "@ontology/sdk";
+import { z } from "zod";
+
+const ResetFinished = zodContextItemEvent("reset-finished", z.object({}));
+
+const ResetEffect = zodContextItemEffect(
+  "reset-training-state",
+  z.object({ caseId: z.string(), workspaceId: z.string() }),
+  [ResetFinished],
+  async ({ caseId, workspaceId }, dispatchEvent) =&gt; {
+    await getClient()(resetTrainingCase).applyAction({ caseId, workspaceId });
+    dispatchEvent(ResetFinished.create({}));
+  },
+);
+
+export const ResetState = zodContextItem({
+  type: "training-state-reset",
+  dataSchema: z.object({ ready: z.boolean() }),
+  createArgsSchema: z.object({
+    caseId: z.string(),
+    workspaceId: z.string(),
+    resetOntologyState: z.boolean(),
+  }),
+  eventDefinitions: [ResetFinished],
+  effectDefinitions: [ResetEffect],
+  create: ({ caseId, workspaceId, resetOntologyState }) =&gt; ({
+    data: { ready: !resetOntologyState },
+    effects: resetOntologyState
+      ? [ResetEffect.create({ caseId, workspaceId })]
+      : [],
+  }),
+  handleEvent: () =&gt; ({ data: { ready: true } }),
+  render: ({ ready }) =&gt;
+    ready ? RenderResult.ready([]) : RenderResult.pending(),
+});</code></div></div></pre>
+<p>The completion event is sent only after the Action succeeds. If the Action fails, the item stays pending and the model cannot continue against partially reset state. Make sure the Action's completion means the baseline is ready to read; if your setup has asynchronous follow-up work, wait for that before sending <code>ResetFinished</code>.</p>
+<p>Wire the helper into your existing agent. This example uses the template's model alias. Keep your model configuration and task tools; <code>createTaskTools(workspaceId)</code> below represents your own helper that binds every task read and write to the session's working objects.</p>
+<pre><div class="ptcom-design__wrapper__12wpwnx" data-pagefind-weight="0.5"><span class="ptcom-design__clipboard__1l1gb20 ptcom-design__clipboard__12wpwnx"><span class="ptcom-design__confirmation__1l1gb20" data-pagefind-ignore="true">Copied!</span><svg aria-hidden="true" aria-label="clipboard" data-view-component="true" height="16" version="1.1" viewbox="0 0 16 16" width="16"><path d="M0 6.75C0 5.784.784 5 1.75 5h1.5a.75.75 0 010 1.5h-1.5a.25.25 0 00-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 00.25-.25v-1.5a.75.75 0 011.5 0v1.5A1.75 1.75 0 019.25 16h-7.5A1.75 1.75 0 010 14.25v-7.5z" fill="currentColor" fill-rule="evenodd"></path><path d="M5 1.75C5 .784 5.784 0 6.75 0h7.5C15.216 0 16 .784 16 1.75v7.5A1.75 1.75 0 0114.25 11h-7.5A1.75 1.75 0 015 9.25v-7.5zm1.75-.25a.25.25 0 00-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 00.25-.25v-7.5a.25.25 0 00-.25-.25h-7.5z" fill="currentColor" fill-rule="evenodd"></path></svg></span><div style="text-align:left;white-space:pre;word-spacing:normal;word-break:normal;word-wrap:normal;color:#c3cee3;background:#263238;font-family:'SF Mono', Menlo, Consolas, Monaco, Inconsolata, 'Fira Mono', 'Droid Sans Mono', 'Source Code Pro', monospace;font-size:14px;line-height:1.5em;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-hyphens:none;-moz-hyphens:none;-ms-hyphens:none;hyphens:none;overflow:auto;position:relative;margin:0;padding:0.75em"><code style="text-align:left;white-space:pre;word-spacing:normal;word-break:normal;word-wrap:normal;color:#c3cee3;background:#263238;font-family:'SF Mono', Menlo, Consolas, Monaco, Inconsolata, 'Fira Mono', 'Droid Sans Mono', 'Source Code Pro', monospace;font-size:14px;line-height:1.5em;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-hyphens:none;-moz-hyphens:none;-ms-hyphens:none;hyphens:none;float:left;padding-right:10px"><span class="react-syntax-highlighter-line-number">1
+</span><span class="react-syntax-highlighter-line-number">2
+</span><span class="react-syntax-highlighter-line-number">3
+</span><span class="react-syntax-highlighter-line-number">4
+</span><span class="react-syntax-highlighter-line-number">5
+</span><span class="react-syntax-highlighter-line-number">6
+</span><span class="react-syntax-highlighter-line-number">7
+</span><span class="react-syntax-highlighter-line-number">8
+</span><span class="react-syntax-highlighter-line-number">9
+</span><span class="react-syntax-highlighter-line-number">10
+</span><span class="react-syntax-highlighter-line-number">11
+</span><span class="react-syntax-highlighter-line-number">12
+</span><span class="react-syntax-highlighter-line-number">13
+</span><span class="react-syntax-highlighter-line-number">14
+</span><span class="react-syntax-highlighter-line-number">15
+</span><span class="react-syntax-highlighter-line-number">16
+</span><span class="react-syntax-highlighter-line-number">17
+</span><span class="react-syntax-highlighter-line-number">18
+</span><span class="react-syntax-highlighter-line-number">19
+</span><span class="react-syntax-highlighter-line-number">20
+</span><span class="react-syntax-highlighter-line-number">21
+</span><span class="react-syntax-highlighter-line-number">22
+</span><span class="react-syntax-highlighter-line-number">23
+</span><span class="react-syntax-highlighter-line-number">24
+</span><span class="react-syntax-highlighter-line-number">25
+</span><span class="react-syntax-highlighter-line-number">26
+</span><span class="react-syntax-highlighter-line-number">27
+</span><span class="react-syntax-highlighter-line-number">28
+</span><span class="react-syntax-highlighter-line-number">29
+</span><span class="react-syntax-highlighter-line-number">30
+</span><span class="react-syntax-highlighter-line-number">31
+</span><span class="react-syntax-highlighter-line-number">32
+</span><span class="react-syntax-highlighter-line-number">33
+</span><span class="react-syntax-highlighter-line-number">34
+</span><span class="react-syntax-highlighter-line-number">35
+</span><span class="react-syntax-highlighter-line-number">36
+</span><span class="react-syntax-highlighter-line-number">37
+</span></code><code class="language-typescript" style="white-space:pre;text-align:left;word-spacing:normal;word-break:normal;word-wrap:normal;color:#c3cee3;background:#263238;font-family:'SF Mono', Menlo, Consolas, Monaco, Inconsolata, 'Fira Mono', 'Droid Sans Mono', 'Source Code Pro', monospace;font-size:14px;line-height:1.5em;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-hyphens:none;-moz-hyphens:none;-ms-hyphens:none;hyphens:none">// myAgent.ts
+import { Aliases } from "@osdk/functions";
+import {
+  createContextItem,
+  defineAgent,
+  openAi,
+  setContextItemOrder,
+} from "@palantir/agents";
+import { z } from "zod";
+import { ResetState } from "./resetState";
+import { createTaskTools } from "./taskTools";
+
+export default defineAgent({
+  locator: Aliases.custom("myAgent"),
+  model: openAi({
+    modelRid: Aliases.model("model").rid,
+    modelSettings: {},
+  }),
+  agentStateSchema: z.object({ workspaceId: z.string() }),
+  createSessionArgsSchema: z.object({
+    caseId: z.string(),
+    resetOntologyState: z.boolean().optional(),
+  }),
+  contextItemDefinitions: [ResetState],
+  createSession: (args, { sessionId }) =&gt; ({
+    agentState: { workspaceId: sessionId },
+    stateUpdates: [
+      createContextItem(ResetState, "initial-reset", {
+        caseId: args.caseId,
+        workspaceId: sessionId,
+        resetOntologyState: args.resetOntologyState === true,
+      }),
+      setContextItemOrder(["initial-reset"]),
+    ],
+  }),
+  tools: ({ workspaceId }) =&gt; createTaskTools(workspaceId),
+});</code></div></div></pre>
+<p>Include your task tools' context-item definitions alongside <code>ResetState</code>. If your agent already creates context items at startup, preserve them and include the reset item in the context order. Keep it there until setup is complete. With the flag omitted or <code>false</code>, this helper skips the reset Action.</p>
+<h3 data-pagefind-weight="0.8" id="user-content-pass-the-reset-flag-from-your-dataset" level="3" node="[object Object]"><a aria-hidden="true" aria-label="Copy link to section" class="autolink-header" href="#pass-the-reset-flag-from-your-dataset" tabindex="-1"><svg class="autolink-img" fill="currentColor" height="25" viewbox="0 0 25 25" width="25" xmlns="http://www.w3.org/2000/svg"><path d="M20.368,10.29l-1.839,1.84a.75.75,0,1,1-1.061-1.06l1.84-1.841a3.214,3.214,0,0,0,0-4.539,3.286,3.286,0,0,0-4.538,0L11.411,8.05a2.3,2.3,0,0,0-.3.357,3.188,3.188,0,0,0,.3,4.183.75.75,0,1,1-1.061,1.06,4.664,4.664,0,0,1-.474-6.094,3.625,3.625,0,0,1,.474-.566l3.359-3.36a4.709,4.709,0,1,1,6.659,6.66Zm-7.779.06a.749.749,0,0,0,0,1.06,3.172,3.172,0,0,1,.749,3.353,3.068,3.068,0,0,1-.749,1.187L9.23,19.31a3.286,3.286,0,0,1-4.538,0,3.214,3.214,0,0,1,0-4.539l1.84-1.841a.75.75,0,1,0-1.061-1.06L3.632,13.71a4.709,4.709,0,1,0,6.659,6.66l3.359-3.36a4.546,4.546,0,0,0,1.105-1.756,4.712,4.712,0,0,0-1.105-4.9A.75.75,0,0,0,12.589,10.35Z"></path></svg></a>Pass the reset flag from your dataset</h3>
+<p>Use <code>AgentSessionAndMessageStart</code> to pass session arguments and then send the task. The argument names match <code>createSessionArgsSchema</code> exactly. Each repeated attempt gets its own session ID, so the agent derives <code>workspaceId</code> at runtime.</p>
+<pre><div class="ptcom-design__wrapper__12wpwnx" data-pagefind-weight="0.5"><span class="ptcom-design__clipboard__1l1gb20 ptcom-design__clipboard__12wpwnx"><span class="ptcom-design__confirmation__1l1gb20" data-pagefind-ignore="true">Copied!</span><svg aria-hidden="true" aria-label="clipboard" data-view-component="true" height="16" version="1.1" viewbox="0 0 16 16" width="16"><path d="M0 6.75C0 5.784.784 5 1.75 5h1.5a.75.75 0 010 1.5h-1.5a.25.25 0 00-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 00.25-.25v-1.5a.75.75 0 011.5 0v1.5A1.75 1.75 0 019.25 16h-7.5A1.75 1.75 0 010 14.25v-7.5z" fill="currentColor" fill-rule="evenodd"></path><path d="M5 1.75C5 .784 5.784 0 6.75 0h7.5C15.216 0 16 .784 16 1.75v7.5A1.75 1.75 0 0114.25 11h-7.5A1.75 1.75 0 015 9.25v-7.5zm1.75-.25a.25.25 0 00-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 00.25-.25v-7.5a.25.25 0 00-.25-.25h-7.5z" fill="currentColor" fill-rule="evenodd"></path></svg></span><div style="text-align:left;white-space:pre;word-spacing:normal;word-break:normal;word-wrap:normal;color:#c3cee3;background:#263238;font-family:'SF Mono', Menlo, Consolas, Monaco, Inconsolata, 'Fira Mono', 'Droid Sans Mono', 'Source Code Pro', monospace;font-size:14px;line-height:1.5em;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-hyphens:none;-moz-hyphens:none;-ms-hyphens:none;hyphens:none;overflow:auto;position:relative;margin:0;padding:0.75em"><code style="text-align:left;white-space:pre;word-spacing:normal;word-break:normal;word-wrap:normal;color:#c3cee3;background:#263238;font-family:'SF Mono', Menlo, Consolas, Monaco, Inconsolata, 'Fira Mono', 'Droid Sans Mono', 'Source Code Pro', monospace;font-size:14px;line-height:1.5em;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-hyphens:none;-moz-hyphens:none;-ms-hyphens:none;hyphens:none;float:left;padding-right:10px"><span class="react-syntax-highlighter-line-number">1
+</span><span class="react-syntax-highlighter-line-number">2
+</span><span class="react-syntax-highlighter-line-number">3
+</span><span class="react-syntax-highlighter-line-number">4
+</span><span class="react-syntax-highlighter-line-number">5
+</span><span class="react-syntax-highlighter-line-number">6
+</span><span class="react-syntax-highlighter-line-number">7
+</span><span class="react-syntax-highlighter-line-number">8
+</span><span class="react-syntax-highlighter-line-number">9
+</span><span class="react-syntax-highlighter-line-number">10
+</span><span class="react-syntax-highlighter-line-number">11
+</span><span class="react-syntax-highlighter-line-number">12
+</span><span class="react-syntax-highlighter-line-number">13
+</span><span class="react-syntax-highlighter-line-number">14
+</span><span class="react-syntax-highlighter-line-number">15
+</span><span class="react-syntax-highlighter-line-number">16
+</span><span class="react-syntax-highlighter-line-number">17
+</span><span class="react-syntax-highlighter-line-number">18
+</span><span class="react-syntax-highlighter-line-number">19
+</span><span class="react-syntax-highlighter-line-number">20
+</span><span class="react-syntax-highlighter-line-number">21
+</span><span class="react-syntax-highlighter-line-number">22
+</span><span class="react-syntax-highlighter-line-number">23
+</span><span class="react-syntax-highlighter-line-number">24
+</span><span class="react-syntax-highlighter-line-number">25
+</span><span class="react-syntax-highlighter-line-number">26
+</span><span class="react-syntax-highlighter-line-number">27
+</span><span class="react-syntax-highlighter-line-number">28
+</span><span class="react-syntax-highlighter-line-number">29
+</span><span class="react-syntax-highlighter-line-number">30
+</span><span class="react-syntax-highlighter-line-number">31
+</span><span class="react-syntax-highlighter-line-number">32
+</span><span class="react-syntax-highlighter-line-number">33
+</span><span class="react-syntax-highlighter-line-number">34
+</span><span class="react-syntax-highlighter-line-number">35
+</span></code><code class="language-python" style="white-space:pre;text-align:left;word-spacing:normal;word-break:normal;word-wrap:normal;color:#c3cee3;background:#263238;font-family:'SF Mono', Menlo, Consolas, Monaco, Inconsolata, 'Fira Mono', 'Droid Sans Mono', 'Source Code Pro', monospace;font-size:14px;line-height:1.5em;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-hyphens:none;-moz-hyphens:none;-ms-hyphens:none;hyphens:none">from transforms.api import Output, transform
+
+from model_studio_lm_finetuning import UserMessage
+from model_studio_lm_finetuning.rl import (
+    AgentEngineGRPODataset,
+    AgentEngineGRPOInput,
+    AgentSessionAndMessageStart,
+)
+
+
+@transform.using(
+    output=Output("/your/project/datasets/grpo_stateful_inputs"),
+)
+def compute(output):
+    dataset = AgentEngineGRPODataset.from_inputs([
+        AgentEngineGRPOInput(
+            start=AgentSessionAndMessageStart(
+                create_session_args={
+                    "caseId": case_id,
+                    "resetOntologyState": True,
+                },
+                user_message=UserMessage.create(
+                    "Resolve the ticket in your assigned workspace. "
+                    "Use the task tools to inspect and update it."
+                ),
+            ),
+            metadata={
+                "case_id": case_id,
+                "expected_status": "resolved",
+            },
+        )
+        for case_id in ["ticket-case-001", "ticket-case-002"]
+    ])
+
+    dataset.write_to_dataset(output)</code></div></div></pre>
+<p>Provide baselines for both example case IDs, or replace them with your own. Map <strong>Agent start</strong> to <code>start</code> and <strong>Scoring metadata</strong> to <code>metadata</code>, as with the basic dataset.</p>
+<p>Use a task-specific scorer that checks the working ticket's final state. Make the workspace ID available in the agent's tool results or trace so the scorer can identify it. The <code>case_id</code> identifies only the baseline, and metadata does not automatically receive the generated session ID. The city-name exact-match scorer below is for the earlier text-only example.</p>
+<h2 data-pagefind-weight="0.9" id="user-content-define-a-reward-function" level="2" node="[object Object]"><a aria-hidden="true" aria-label="Copy link to section" class="autolink-header" href="#define-a-reward-function" tabindex="-1"><svg class="autolink-img" fill="currentColor" height="25" viewbox="0 0 25 25" width="25" xmlns="http://www.w3.org/2000/svg"><path d="M20.368,10.29l-1.839,1.84a.75.75,0,1,1-1.061-1.06l1.84-1.841a3.214,3.214,0,0,0,0-4.539,3.286,3.286,0,0,0-4.538,0L11.411,8.05a2.3,2.3,0,0,0-.3.357,3.188,3.188,0,0,0,.3,4.183.75.75,0,1,1-1.061,1.06,4.664,4.664,0,0,1-.474-6.094,3.625,3.625,0,0,1,.474-.566l3.359-3.36a4.709,4.709,0,1,1,6.659,6.66Zm-7.779.06a.749.749,0,0,0,0,1.06,3.172,3.172,0,0,1,.749,3.353,3.068,3.068,0,0,1-.749,1.187L9.23,19.31a3.286,3.286,0,0,1-4.538,0,3.214,3.214,0,0,1,0-4.539l1.84-1.841a.75.75,0,1,0-1.061-1.06L3.632,13.71a4.709,4.709,0,1,0,6.659,6.66l3.359-3.36a4.546,4.546,0,0,0,1.105-1.756,4.712,4.712,0,0,0-1.105-4.9A.75.75,0,0,0,12.589,10.35Z"></path></svg></a>Define a reward function</h2>
+<p>In your <a href="/docs/foundry/functions/python-getting-started/">Python Functions environment</a>, use <code>@reward_function</code> from <code>model-studio-lm-finetuning</code> to expose a scorer that accepts a <code>Rollout</code> and returns a <code>ScoringResult</code>. Higher scores should mean better outcomes for your task.</p>
+<p>The following scorer grades the <a href="#create-the-agent-input-dataset">city-name dataset</a>:</p>
+<pre><div class="ptcom-design__wrapper__12wpwnx" data-pagefind-weight="0.5"><span class="ptcom-design__clipboard__1l1gb20 ptcom-design__clipboard__12wpwnx"><span class="ptcom-design__confirmation__1l1gb20" data-pagefind-ignore="true">Copied!</span><svg aria-hidden="true" aria-label="clipboard" data-view-component="true" height="16" version="1.1" viewbox="0 0 16 16" width="16"><path d="M0 6.75C0 5.784.784 5 1.75 5h1.5a.75.75 0 010 1.5h-1.5a.25.25 0 00-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 00.25-.25v-1.5a.75.75 0 011.5 0v1.5A1.75 1.75 0 019.25 16h-7.5A1.75 1.75 0 010 14.25v-7.5z" fill="currentColor" fill-rule="evenodd"></path><path d="M5 1.75C5 .784 5.784 0 6.75 0h7.5C15.216 0 16 .784 16 1.75v7.5A1.75 1.75 0 0114.25 11h-7.5A1.75 1.75 0 015 9.25v-7.5zm1.75-.25a.25.25 0 00-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 00.25-.25v-7.5a.25.25 0 00-.25-.25h-7.5z" fill="currentColor" fill-rule="evenodd"></path></svg></span><div style="text-align:left;white-space:pre;word-spacing:normal;word-break:normal;word-wrap:normal;color:#c3cee3;background:#263238;font-family:'SF Mono', Menlo, Consolas, Monaco, Inconsolata, 'Fira Mono', 'Droid Sans Mono', 'Source Code Pro', monospace;font-size:14px;line-height:1.5em;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-hyphens:none;-moz-hyphens:none;-ms-hyphens:none;hyphens:none;overflow:auto;position:relative;margin:0;padding:0.75em"><code style="text-align:left;white-space:pre;word-spacing:normal;word-break:normal;word-wrap:normal;color:#c3cee3;background:#263238;font-family:'SF Mono', Menlo, Consolas, Monaco, Inconsolata, 'Fira Mono', 'Droid Sans Mono', 'Source Code Pro', monospace;font-size:14px;line-height:1.5em;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-hyphens:none;-moz-hyphens:none;-ms-hyphens:none;hyphens:none;float:left;padding-right:10px"><span class="react-syntax-highlighter-line-number">1
+</span><span class="react-syntax-highlighter-line-number">2
+</span><span class="react-syntax-highlighter-line-number">3
+</span><span class="react-syntax-highlighter-line-number">4
+</span><span class="react-syntax-highlighter-line-number">5
+</span><span class="react-syntax-highlighter-line-number">6
+</span><span class="react-syntax-highlighter-line-number">7
+</span><span class="react-syntax-highlighter-line-number">8
+</span><span class="react-syntax-highlighter-line-number">9
+</span><span class="react-syntax-highlighter-line-number">10
+</span><span class="react-syntax-highlighter-line-number">11
+</span><span class="react-syntax-highlighter-line-number">12
+</span><span class="react-syntax-highlighter-line-number">13
+</span><span class="react-syntax-highlighter-line-number">14
+</span><span class="react-syntax-highlighter-line-number">15
+</span><span class="react-syntax-highlighter-line-number">16
+</span><span class="react-syntax-highlighter-line-number">17
+</span><span class="react-syntax-highlighter-line-number">18
+</span><span class="react-syntax-highlighter-line-number">19
+</span><span class="react-syntax-highlighter-line-number">20
+</span></code><code class="language-python" style="white-space:pre;text-align:left;word-spacing:normal;word-break:normal;word-wrap:normal;color:#c3cee3;background:#263238;font-family:'SF Mono', Menlo, Consolas, Monaco, Inconsolata, 'Fira Mono', 'Droid Sans Mono', 'Source Code Pro', monospace;font-size:14px;line-height:1.5em;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-hyphens:none;-moz-hyphens:none;-ms-hyphens:none;hyphens:none">from model_studio_lm_finetuning.rl import (
+    Metric,
+    Rollout,
+    ScoringResult,
+    reward_function,
+)
+
+
+@reward_function
+def score_answer(rollout: Rollout) -&gt; ScoringResult:
+    expected = rollout.metadata.get("expected_answer")
+    if not isinstance(expected, str) or not expected.strip():
+        raise ValueError("Each input needs a nonempty expected_answer")
+
+    reply = rollout.trace.last_reply or ""
+    matched = reply.strip().casefold() == expected.strip().casefold()
+    return ScoringResult(
+        score=1.0 if matched else 0.0,
+        metrics=[Metric(name="exact_match", value=float(matched))],
+    )</code></div></div></pre>
+<p>Publish the function in Foundry and select it as the training run's <strong>Reward function</strong>. The decorator handles the request and response serialization; do not add a second Functions decorator around it.</p>
+<p>This exact-match example is appropriate for the narrow city-name task. For your own task, score the outcome you actually want, test the scorer on successful and unsuccessful attempts, and ensure its numeric scores and metrics are finite. A reward that gives every attempt the same score cannot distinguish better behavior.</p>
+<h3 data-pagefind-weight="0.8" id="user-content-inspect-the-right-evidence" level="3" node="[object Object]"><a aria-hidden="true" aria-label="Copy link to section" class="autolink-header" href="#inspect-the-right-evidence" tabindex="-1"><svg class="autolink-img" fill="currentColor" height="25" viewbox="0 0 25 25" width="25" xmlns="http://www.w3.org/2000/svg"><path d="M20.368,10.29l-1.839,1.84a.75.75,0,1,1-1.061-1.06l1.84-1.841a3.214,3.214,0,0,0,0-4.539,3.286,3.286,0,0,0-4.538,0L11.411,8.05a2.3,2.3,0,0,0-.3.357,3.188,3.188,0,0,0,.3,4.183.75.75,0,1,1-1.061,1.06,4.664,4.664,0,0,1-.474-6.094,3.625,3.625,0,0,1,.474-.566l3.359-3.36a4.709,4.709,0,1,1,6.659,6.66Zm-7.779.06a.749.749,0,0,0,0,1.06,3.172,3.172,0,0,1,.749,3.353,3.068,3.068,0,0,1-.749,1.187L9.23,19.31a3.286,3.286,0,0,1-4.538,0,3.214,3.214,0,0,1,0-4.539l1.84-1.841a.75.75,0,1,0-1.061-1.06L3.632,13.71a4.709,4.709,0,1,0,6.659,6.66l3.359-3.36a4.546,4.546,0,0,0,1.105-1.756,4.712,4.712,0,0,0-1.105-4.9A.75.75,0,0,0,12.589,10.35Z"></path></svg></a>Inspect the right evidence</h3>
+<p><code>rollout.trace.last_reply</code> returns the last delivered generated text, excluding reasoning and tool calls. Use the execution trace when you need to inspect tool use or intermediate steps; the final conversation context alone may not contain the full execution history. <code>rollout.stop_reason</code> can help distinguish completed attempts from attempts stopped by a limit.</p>
+<h3 data-pagefind-weight="0.8" id="user-content-score-ontology-edits-in-the-rollouts-scenario" level="3" node="[object Object]"><a aria-hidden="true" aria-label="Copy link to section" class="autolink-header" href="#score-ontology-edits-in-the-rollouts-scenario" tabindex="-1"><svg class="autolink-img" fill="currentColor" height="25" viewbox="0 0 25 25" width="25" xmlns="http://www.w3.org/2000/svg"><path d="M20.368,10.29l-1.839,1.84a.75.75,0,1,1-1.061-1.06l1.84-1.841a3.214,3.214,0,0,0,0-4.539,3.286,3.286,0,0,0-4.538,0L11.411,8.05a2.3,2.3,0,0,0-.3.357,3.188,3.188,0,0,0,.3,4.183.75.75,0,1,1-1.061,1.06,4.664,4.664,0,0,1-.474-6.094,3.625,3.625,0,0,1,.474-.566l3.359-3.36a4.709,4.709,0,1,1,6.659,6.66Zm-7.779.06a.749.749,0,0,0,0,1.06,3.172,3.172,0,0,1,.749,3.353,3.068,3.068,0,0,1-.749,1.187L9.23,19.31a3.286,3.286,0,0,1-4.538,0,3.214,3.214,0,0,1,0-4.539l1.84-1.841a.75.75,0,1,0-1.061-1.06L3.632,13.71a4.709,4.709,0,1,0,6.659,6.66l3.359-3.36a4.546,4.546,0,0,0,1.105-1.756,4.712,4.712,0,0,0-1.105-4.9A.75.75,0,0,0,12.589,10.35Z"></path></svg></a>Score Ontology edits in the rollout's scenario</h3>
+<p>The reward function runs outside the agent's scenario. To score an Ontology edit, attach your Python Ontology SDK client to the existing scenario using <code>rollout.scenario_rid</code>. A read through the base client can return an open ticket even after the agent resolved it in its scenario.</p>
+<p>For a task that updates an existing ticket, include its primary key in the row's scoring metadata, for example <code>{"ticket_id": "ticket-001"}</code>. The scorer below uses a <a href="/docs/foundry/functions/python-functions-on-objects/#generate-a-python-ontology-sdk">generated Python Ontology SDK</a> that includes the <code>Ticket</code> object type and its <code>status</code> property. Substitute the package, object, and property names from your own SDK.</p>
+<pre><div class="ptcom-design__wrapper__12wpwnx" data-pagefind-weight="0.5"><span class="ptcom-design__clipboard__1l1gb20 ptcom-design__clipboard__12wpwnx"><span class="ptcom-design__confirmation__1l1gb20" data-pagefind-ignore="true">Copied!</span><svg aria-hidden="true" aria-label="clipboard" data-view-component="true" height="16" version="1.1" viewbox="0 0 16 16" width="16"><path d="M0 6.75C0 5.784.784 5 1.75 5h1.5a.75.75 0 010 1.5h-1.5a.25.25 0 00-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 00.25-.25v-1.5a.75.75 0 011.5 0v1.5A1.75 1.75 0 019.25 16h-7.5A1.75 1.75 0 010 14.25v-7.5z" fill="currentColor" fill-rule="evenodd"></path><path d="M5 1.75C5 .784 5.784 0 6.75 0h7.5C15.216 0 16 .784 16 1.75v7.5A1.75 1.75 0 0114.25 11h-7.5A1.75 1.75 0 015 9.25v-7.5zm1.75-.25a.25.25 0 00-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 00.25-.25v-7.5a.25.25 0 00-.25-.25h-7.5z" fill="currentColor" fill-rule="evenodd"></path></svg></span><div style="text-align:left;white-space:pre;word-spacing:normal;word-break:normal;word-wrap:normal;color:#c3cee3;background:#263238;font-family:'SF Mono', Menlo, Consolas, Monaco, Inconsolata, 'Fira Mono', 'Droid Sans Mono', 'Source Code Pro', monospace;font-size:14px;line-height:1.5em;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-hyphens:none;-moz-hyphens:none;-ms-hyphens:none;hyphens:none;overflow:auto;position:relative;margin:0;padding:0.75em"><code style="text-align:left;white-space:pre;word-spacing:normal;word-break:normal;word-wrap:normal;color:#c3cee3;background:#263238;font-family:'SF Mono', Menlo, Consolas, Monaco, Inconsolata, 'Fira Mono', 'Droid Sans Mono', 'Source Code Pro', monospace;font-size:14px;line-height:1.5em;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-hyphens:none;-moz-hyphens:none;-ms-hyphens:none;hyphens:none;float:left;padding-right:10px"><span class="react-syntax-highlighter-line-number">1
+</span><span class="react-syntax-highlighter-line-number">2
+</span><span class="react-syntax-highlighter-line-number">3
+</span><span class="react-syntax-highlighter-line-number">4
+</span><span class="react-syntax-highlighter-line-number">5
+</span><span class="react-syntax-highlighter-line-number">6
+</span><span class="react-syntax-highlighter-line-number">7
+</span><span class="react-syntax-highlighter-line-number">8
+</span><span class="react-syntax-highlighter-line-number">9
+</span><span class="react-syntax-highlighter-line-number">10
+</span><span class="react-syntax-highlighter-line-number">11
+</span><span class="react-syntax-highlighter-line-number">12
+</span><span class="react-syntax-highlighter-line-number">13
+</span><span class="react-syntax-highlighter-line-number">14
+</span><span class="react-syntax-highlighter-line-number">15
+</span><span class="react-syntax-highlighter-line-number">16
+</span><span class="react-syntax-highlighter-line-number">17
+</span></code><code class="language-python" style="white-space:pre;text-align:left;word-spacing:normal;word-break:normal;word-wrap:normal;color:#c3cee3;background:#263238;font-family:'SF Mono', Menlo, Consolas, Monaco, Inconsolata, 'Fira Mono', 'Droid Sans Mono', 'Source Code Pro', monospace;font-size:14px;line-height:1.5em;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-hyphens:none;-moz-hyphens:none;-ms-hyphens:none;hyphens:none">from foundry_sdk_runtime import AllowBetaFeatures
+from model_studio_lm_finetuning.rl import Rollout, ScoringResult, reward_function
+from ontology_sdk import FoundryClient, ScenarioClient
+
+
+@reward_function
+def score_ticket(rollout: Rollout) -&gt; ScoringResult:
+    if rollout.scenario_rid is None:
+        raise ValueError("Scoring ticket edits requires a rollout scenario RID.")
+    ticket_id = rollout.metadata.get("ticket_id")
+    if not isinstance(ticket_id, str) or not ticket_id:
+        raise ValueError("Scoring metadata must include a ticket_id.")
+
+    with AllowBetaFeatures():
+        scenario = ScenarioClient(FoundryClient(), scenario_rid=rollout.scenario_rid)
+        ticket = scenario.ontology.objects.Ticket.get(ticket_id)
+        return ScoringResult(score=1.0 if ticket.status == "resolved" else 0.0)</code></div></div></pre>
+<p>If your reset Action creates a working ticket for each session, read that ticket's primary key from the tool result in the rollout trace. For a groupwise scorer, attach a client to each rollout's own <code>scenario_rid</code> before reading its ticket. See <a href="/docs/foundry/ontology/osdk-scenario/#python-osdk">Use scenarios with the Python OSDK</a> for SDK version requirements.</p>
+<h3 data-pagefind-weight="0.8" id="user-content-score-a-group-together" level="3" node="[object Object]"><a aria-hidden="true" aria-label="Copy link to section" class="autolink-header" href="#score-a-group-together" tabindex="-1"><svg class="autolink-img" fill="currentColor" height="25" viewbox="0 0 25 25" width="25" xmlns="http://www.w3.org/2000/svg"><path d="M20.368,10.29l-1.839,1.84a.75.75,0,1,1-1.061-1.06l1.84-1.841a3.214,3.214,0,0,0,0-4.539,3.286,3.286,0,0,0-4.538,0L11.411,8.05a2.3,2.3,0,0,0-.3.357,3.188,3.188,0,0,0,.3,4.183.75.75,0,1,1-1.061,1.06,4.664,4.664,0,0,1-.474-6.094,3.625,3.625,0,0,1,.474-.566l3.359-3.36a4.709,4.709,0,1,1,6.659,6.66Zm-7.779.06a.749.749,0,0,0,0,1.06,3.172,3.172,0,0,1,.749,3.353,3.068,3.068,0,0,1-.749,1.187L9.23,19.31a3.286,3.286,0,0,1-4.538,0,3.214,3.214,0,0,1,0-4.539l1.84-1.841a.75.75,0,1,0-1.061-1.06L3.632,13.71a4.709,4.709,0,1,0,6.659,6.66l3.359-3.36a4.546,4.546,0,0,0,1.105-1.756,4.712,4.712,0,0,0-1.105-4.9A.75.75,0,0,0,12.589,10.35Z"></path></svg></a>Score a group together</h3>
+<p>Use <code>@reward_function(mode="groupwise")</code> when your scorer needs to see all attempts together. The function takes <code>list[Rollout]</code> for one starting condition and must return one <code>ScoringResult</code> per rollout in the same order. Ties are allowed. Pointwise scoring is sufficient when each attempt can be graded independently; GRPO still compares the resulting rewards within each group.</p>
+<p>Here is the same city-name scorer as a groupwise function. It receives all attempts together, so you can also adapt it to a rubric that compares attempts before assigning scores.</p>
+<pre><div class="ptcom-design__wrapper__12wpwnx" data-pagefind-weight="0.5"><span class="ptcom-design__clipboard__1l1gb20 ptcom-design__clipboard__12wpwnx"><span class="ptcom-design__confirmation__1l1gb20" data-pagefind-ignore="true">Copied!</span><svg aria-hidden="true" aria-label="clipboard" data-view-component="true" height="16" version="1.1" viewbox="0 0 16 16" width="16"><path d="M0 6.75C0 5.784.784 5 1.75 5h1.5a.75.75 0 010 1.5h-1.5a.25.25 0 00-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 00.25-.25v-1.5a.75.75 0 011.5 0v1.5A1.75 1.75 0 019.25 16h-7.5A1.75 1.75 0 010 14.25v-7.5z" fill="currentColor" fill-rule="evenodd"></path><path d="M5 1.75C5 .784 5.784 0 6.75 0h7.5C15.216 0 16 .784 16 1.75v7.5A1.75 1.75 0 0114.25 11h-7.5A1.75 1.75 0 015 9.25v-7.5zm1.75-.25a.25.25 0 00-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 00.25-.25v-7.5a.25.25 0 00-.25-.25h-7.5z" fill="currentColor" fill-rule="evenodd"></path></svg></span><div style="text-align:left;white-space:pre;word-spacing:normal;word-break:normal;word-wrap:normal;color:#c3cee3;background:#263238;font-family:'SF Mono', Menlo, Consolas, Monaco, Inconsolata, 'Fira Mono', 'Droid Sans Mono', 'Source Code Pro', monospace;font-size:14px;line-height:1.5em;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-hyphens:none;-moz-hyphens:none;-ms-hyphens:none;hyphens:none;overflow:auto;position:relative;margin:0;padding:0.75em"><code style="text-align:left;white-space:pre;word-spacing:normal;word-break:normal;word-wrap:normal;color:#c3cee3;background:#263238;font-family:'SF Mono', Menlo, Consolas, Monaco, Inconsolata, 'Fira Mono', 'Droid Sans Mono', 'Source Code Pro', monospace;font-size:14px;line-height:1.5em;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-hyphens:none;-moz-hyphens:none;-ms-hyphens:none;hyphens:none;float:left;padding-right:10px"><span class="react-syntax-highlighter-line-number">1
+</span><span class="react-syntax-highlighter-line-number">2
+</span><span class="react-syntax-highlighter-line-number">3
+</span><span class="react-syntax-highlighter-line-number">4
+</span><span class="react-syntax-highlighter-line-number">5
+</span><span class="react-syntax-highlighter-line-number">6
+</span><span class="react-syntax-highlighter-line-number">7
+</span><span class="react-syntax-highlighter-line-number">8
+</span><span class="react-syntax-highlighter-line-number">9
+</span><span class="react-syntax-highlighter-line-number">10
+</span><span class="react-syntax-highlighter-line-number">11
+</span><span class="react-syntax-highlighter-line-number">12
+</span><span class="react-syntax-highlighter-line-number">13
+</span><span class="react-syntax-highlighter-line-number">14
+</span><span class="react-syntax-highlighter-line-number">15
+</span><span class="react-syntax-highlighter-line-number">16
+</span><span class="react-syntax-highlighter-line-number">17
+</span><span class="react-syntax-highlighter-line-number">18
+</span><span class="react-syntax-highlighter-line-number">19
+</span><span class="react-syntax-highlighter-line-number">20
+</span><span class="react-syntax-highlighter-line-number">21
+</span><span class="react-syntax-highlighter-line-number">22
+</span><span class="react-syntax-highlighter-line-number">23
+</span><span class="react-syntax-highlighter-line-number">24
+</span><span class="react-syntax-highlighter-line-number">25
+</span></code><code class="language-python" style="white-space:pre;text-align:left;word-spacing:normal;word-break:normal;word-wrap:normal;color:#c3cee3;background:#263238;font-family:'SF Mono', Menlo, Consolas, Monaco, Inconsolata, 'Fira Mono', 'Droid Sans Mono', 'Source Code Pro', monospace;font-size:14px;line-height:1.5em;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-hyphens:none;-moz-hyphens:none;-ms-hyphens:none;hyphens:none">from model_studio_lm_finetuning.rl import (
+    Metric,
+    Rollout,
+    ScoringResult,
+    reward_function,
+)
+
+
+@reward_function(mode="groupwise")
+def score_answer_group(rollouts: list[Rollout]) -&gt; list[ScoringResult]:
+    results = []
+    for rollout in rollouts:
+        expected = rollout.metadata.get("expected_answer")
+        if not isinstance(expected, str) or not expected.strip():
+            raise ValueError("Each input needs a nonempty expected_answer")
+
+        reply = rollout.trace.last_reply or ""
+        matched = reply.strip().casefold() == expected.strip().casefold()
+        results.append(ScoringResult(
+            score=1.0 if matched else 0.0,
+            metrics=[Metric(name="exact_match", value=float(matched))],
+        ))
+
+    # Preserve input order, including when multiple attempts tie.
+    return results</code></div></div></pre>
+<p>Publish this function and select it as the run's <strong>Reward function</strong> to use the groupwise version.</p>
+<h2 data-pagefind-weight="0.9" id="user-content-run-training" level="2" node="[object Object]"><a aria-hidden="true" aria-label="Copy link to section" class="autolink-header" href="#run-training" tabindex="-1"><svg class="autolink-img" fill="currentColor" height="25" viewbox="0 0 25 25" width="25" xmlns="http://www.w3.org/2000/svg"><path d="M20.368,10.29l-1.839,1.84a.75.75,0,1,1-1.061-1.06l1.84-1.841a3.214,3.214,0,0,0,0-4.539,3.286,3.286,0,0,0-4.538,0L11.411,8.05a2.3,2.3,0,0,0-.3.357,3.188,3.188,0,0,0,.3,4.183.75.75,0,1,1-1.061,1.06,4.664,4.664,0,0,1-.474-6.094,3.625,3.625,0,0,1,.474-.566l3.359-3.36a4.709,4.709,0,1,1,6.659,6.66Zm-7.779.06a.749.749,0,0,0,0,1.06,3.172,3.172,0,0,1,.749,3.353,3.068,3.068,0,0,1-.749,1.187L9.23,19.31a3.286,3.286,0,0,1-4.538,0,3.214,3.214,0,0,1,0-4.539l1.84-1.841a.75.75,0,1,0-1.061-1.06L3.632,13.71a4.709,4.709,0,1,0,6.659,6.66l3.359-3.36a4.546,4.546,0,0,0,1.105-1.756,4.712,4.712,0,0,0-1.105-4.9A.75.75,0,0,0,12.589,10.35Z"></path></svg></a>Run training</h2>
+<p>Follow these steps to train your model:</p>
+<ol>
+<li>In your project, create a model studio. Choose <strong>Fine-tune an existing language model</strong>, then <strong>Group relative policy optimization (GRPO)</strong>. Create or select the output model.</li>
+<li>Under <strong>Inputs</strong>, choose <strong>Pro-code agent</strong> under <strong>Training inputs</strong>. Select your <strong>Training dataset</strong> and map <strong>Agent start</strong> to <code>start</code> and <strong>Scoring metadata</strong> to <code>metadata</code>. Select a separate <strong>Validation dataset</strong> with the same columns, or leave it unset to use the <a href="#validation">automatic validation split</a>.</li>
+<li>Select the <strong>Agent</strong> and your published <strong>Reward function</strong>.</li>
+<li>Under <strong>Training configuration</strong>, choose a supported <strong>Base model</strong> and review the <a href="#parameters">training parameters</a>. Choose the rollout mode before setting rollout limits.</li>
+<li>Under <strong>Resource configuration</strong>, configure the required GPUs. Select <strong>Start training run</strong>. In <strong>Review configuration</strong>, name this configuration version and select <strong>Start training run</strong>.</li>
+<li>Start with a small run. Inspect rewards, scorer metrics, rollout stop reasons, and training logs before scaling up. Evaluate the output model on tasks held out from training.</li>
+</ol>
+<p>Validation generates and scores complete rollout groups on held-out agent inputs without updating model weights. It runs the agent and its tools, so it takes additional time and needs the same state isolation and reset behavior as training. Include <code>resetOntologyState</code> in stateful validation inputs too.</p>
+<p>After a successful run, <a href="/docs/foundry/aip/model-studio-backed-models/">register the fine-tuned language model in AIP</a>.</p>
+<h2 data-pagefind-weight="0.9" id="user-content-resume-an-interrupted-training-run" level="2" node="[object Object]"><a aria-hidden="true" aria-label="Copy link to section" class="autolink-header" href="#resume-an-interrupted-training-run" tabindex="-1"><svg class="autolink-img" fill="currentColor" height="25" viewbox="0 0 25 25" width="25" xmlns="http://www.w3.org/2000/svg"><path d="M20.368,10.29l-1.839,1.84a.75.75,0,1,1-1.061-1.06l1.84-1.841a3.214,3.214,0,0,0,0-4.539,3.286,3.286,0,0,0-4.538,0L11.411,8.05a2.3,2.3,0,0,0-.3.357,3.188,3.188,0,0,0,.3,4.183.75.75,0,1,1-1.061,1.06,4.664,4.664,0,0,1-.474-6.094,3.625,3.625,0,0,1,.474-.566l3.359-3.36a4.709,4.709,0,1,1,6.659,6.66Zm-7.779.06a.749.749,0,0,0,0,1.06,3.172,3.172,0,0,1,.749,3.353,3.068,3.068,0,0,1-.749,1.187L9.23,19.31a3.286,3.286,0,0,1-4.538,0,3.214,3.214,0,0,1,0-4.539l1.84-1.841a.75.75,0,1,0-1.061-1.06L3.632,13.71a4.709,4.709,0,1,0,6.659,6.66l3.359-3.36a4.546,4.546,0,0,0,1.105-1.756,4.712,4.712,0,0,0-1.105-4.9A.75.75,0,0,0,12.589,10.35Z"></path></svg></a>Resume an interrupted training run</h2>
+<p>By default, Model Studio automatically saves a checkpoint up to five times per epoch. To save less or more often, set <strong>Checkpoint frequency</strong> to <strong>Every epoch</strong> or <strong>Every N steps</strong>. To continue from a saved checkpoint, see <a href="/docs/foundry/model-studio/resume-training/">Resume training</a>.</p>
+<h2 data-pagefind-weight="0.9" id="user-content-parameters" level="2" node="[object Object]"><a aria-hidden="true" aria-label="Copy link to section" class="autolink-header" href="#parameters" tabindex="-1"><svg class="autolink-img" fill="currentColor" height="25" viewbox="0 0 25 25" width="25" xmlns="http://www.w3.org/2000/svg"><path d="M20.368,10.29l-1.839,1.84a.75.75,0,1,1-1.061-1.06l1.84-1.841a3.214,3.214,0,0,0,0-4.539,3.286,3.286,0,0,0-4.538,0L11.411,8.05a2.3,2.3,0,0,0-.3.357,3.188,3.188,0,0,0,.3,4.183.75.75,0,1,1-1.061,1.06,4.664,4.664,0,0,1-.474-6.094,3.625,3.625,0,0,1,.474-.566l3.359-3.36a4.709,4.709,0,1,1,6.659,6.66Zm-7.779.06a.749.749,0,0,0,0,1.06,3.172,3.172,0,0,1,.749,3.353,3.068,3.068,0,0,1-.749,1.187L9.23,19.31a3.286,3.286,0,0,1-4.538,0,3.214,3.214,0,0,1,0-4.539l1.84-1.841a.75.75,0,1,0-1.061-1.06L3.632,13.71a4.709,4.709,0,1,0,6.659,6.66l3.359-3.36a4.546,4.546,0,0,0,1.105-1.756,4.712,4.712,0,0,0-1.105-4.9A.75.75,0,0,0,12.589,10.35Z"></path></svg></a>Parameters</h2>
+<div class="ptcom-design__tableContainer__9mtcec" data-pagefind-weight="0.5"><table><thead><tr><th>Setting</th><th>Default</th><th>What it controls</th></tr></thead><tbody><tr><td><strong>Model weight precision</strong></td><td>16-bit</td><td>With shared GPUs, choose 4-bit weights to reduce the memory needed to load the base model. Dedicated generation requires 16-bit weights.</td></tr><tr><td><strong>Maximum sequence length (tokens)</strong></td><td>2,048</td><td>Token limit for the full context, including agent instructions, tool definitions, messages, model responses, and tool results. Longer sequences require more GPU memory.</td></tr><tr><td><strong>Training epochs</strong></td><td>3</td><td>Number of passes through the agent input dataset. The trainer generates new rollouts on each pass.</td></tr><tr><td><strong>Maximum optimizer steps</strong></td><td>Unset</td><td>Set a positive value to train for that many optimizer updates. This overrides the epoch count.</td></tr><tr><td><strong>Learning rate</strong></td><td>0.00001</td><td>Sets the size of each update to the adapter weights. Lower values make smaller changes in response to rollout rewards.</td></tr><tr><td><strong>Batch size per training device</strong></td><td>4</td><td>Number of rollouts each training GPU processes in one pass. Reduce this if a batch exceeds GPU memory.</td></tr><tr><td><strong>Gradient accumulation steps</strong></td><td>2</td><td>Number of batches each training GPU processes before an optimizer update. Increase this to combine more rollouts in one update while keeping the per-pass batch small.</td></tr><tr><td><strong>Optimizer</strong></td><td>8-bit AdamW</td><td>Chooses the algorithm that updates the adapter weights. The default stores optimizer state in 8-bit precision to reduce memory use.</td></tr><tr><td><strong>Learning rate scheduler</strong></td><td>Linear</td><td>After warmup, the linear schedule decreases the learning rate at a constant rate. You can also choose <strong>Cosine</strong> or <strong>Constant</strong>.</td></tr><tr><td><strong>Warmup steps</strong></td><td>5</td><td>Number of optimizer updates over which the learning rate increases from zero to the configured rate. Set to 0 to skip warmup. The constant scheduler ignores this setting.</td></tr><tr><td><strong>Weight decay</strong></td><td>0.001</td><td>Controls how strongly the optimizer shrinks weights during training. Set to 0 to disable weight decay.</td></tr><tr><td><strong>Maximum gradient norm</strong></td><td>1.0</td><td>If the gradient norm exceeds this value, the trainer scales down the gradients before updating the weights.</td></tr></tbody></table></div>
+<h3 data-pagefind-weight="0.8" id="user-content-low-rank-adaptation" level="3" node="[object Object]"><a aria-hidden="true" aria-label="Copy link to section" class="autolink-header" href="#low-rank-adaptation" tabindex="-1"><svg class="autolink-img" fill="currentColor" height="25" viewbox="0 0 25 25" width="25" xmlns="http://www.w3.org/2000/svg"><path d="M20.368,10.29l-1.839,1.84a.75.75,0,1,1-1.061-1.06l1.84-1.841a3.214,3.214,0,0,0,0-4.539,3.286,3.286,0,0,0-4.538,0L11.411,8.05a2.3,2.3,0,0,0-.3.357,3.188,3.188,0,0,0,.3,4.183.75.75,0,1,1-1.061,1.06,4.664,4.664,0,0,1-.474-6.094,3.625,3.625,0,0,1,.474-.566l3.359-3.36a4.709,4.709,0,1,1,6.659,6.66Zm-7.779.06a.749.749,0,0,0,0,1.06,3.172,3.172,0,0,1,.749,3.353,3.068,3.068,0,0,1-.749,1.187L9.23,19.31a3.286,3.286,0,0,1-4.538,0,3.214,3.214,0,0,1,0-4.539l1.84-1.841a.75.75,0,1,0-1.061-1.06L3.632,13.71a4.709,4.709,0,1,0,6.659,6.66l3.359-3.36a4.546,4.546,0,0,0,1.105-1.756,4.712,4.712,0,0,0-1.105-4.9A.75.75,0,0,0,12.589,10.35Z"></path></svg></a>Low-rank adaptation</h3>
+<p>Under <strong>LoRA configuration</strong>, choose which layers to adapt. Low-rank adaptation (LoRA) trains the adapters and keeps the base model's weights fixed.</p>
+<div class="ptcom-design__tableContainer__9mtcec" data-pagefind-weight="0.5"><table><thead><tr><th>Setting</th><th>Default</th><th>What it controls</th></tr></thead><tbody><tr><td><strong>Target modules</strong></td><td>All linear layers</td><td>Adds adapters to all eligible linear layers. Choose <strong>Attention only</strong> to limit adapters to the attention projections.</td></tr><tr><td><strong>Rank</strong></td><td>8</td><td>A higher rank gives each adapter more trainable parameters and uses more GPU memory.</td></tr><tr><td><strong>Alpha</strong></td><td>16</td><td>Scales the adapter's contribution. At the same rank, a higher alpha gives the adapter more influence on the output.</td></tr></tbody></table></div>
+<h3 data-pagefind-weight="0.8" id="user-content-rollout-and-token-limits" level="3" node="[object Object]"><a aria-hidden="true" aria-label="Copy link to section" class="autolink-header" href="#rollout-and-token-limits" tabindex="-1"><svg class="autolink-img" fill="currentColor" height="25" viewbox="0 0 25 25" width="25" xmlns="http://www.w3.org/2000/svg"><path d="M20.368,10.29l-1.839,1.84a.75.75,0,1,1-1.061-1.06l1.84-1.841a3.214,3.214,0,0,0,0-4.539,3.286,3.286,0,0,0-4.538,0L11.411,8.05a2.3,2.3,0,0,0-.3.357,3.188,3.188,0,0,0,.3,4.183.75.75,0,1,1-1.061,1.06,4.664,4.664,0,0,1-.474-6.094,3.625,3.625,0,0,1,.474-.566l3.359-3.36a4.709,4.709,0,1,1,6.659,6.66Zm-7.779.06a.749.749,0,0,0,0,1.06,3.172,3.172,0,0,1,.749,3.353,3.068,3.068,0,0,1-.749,1.187L9.23,19.31a3.286,3.286,0,0,1-4.538,0,3.214,3.214,0,0,1,0-4.539l1.84-1.841a.75.75,0,1,0-1.061-1.06L3.632,13.71a4.709,4.709,0,1,0,6.659,6.66l3.359-3.36a4.546,4.546,0,0,0,1.105-1.756,4.712,4.712,0,0,0-1.105-4.9A.75.75,0,0,0,12.589,10.35Z"></path></svg></a>Rollout and token limits</h3>
+<p>Under <strong>Rollout configuration</strong>, choose <strong>Synchronous</strong> or <strong>Asynchronous</strong> before editing rollout limits. Switching modes restores the selected mode's defaults, including concurrency, token limits, and timeouts.</p>
+<div class="ptcom-design__tableContainer__9mtcec" data-pagefind-weight="0.5"><table><thead><tr><th>Setting</th><th>Default</th><th>What it controls</th></tr></thead><tbody><tr><td><strong>Rollout configuration</strong></td><td>Synchronous</td><td>Synchronous rollouts finish each generation batch before training. Asynchronous rollouts generate and score groups while training on completed groups. Asynchronous mode requires <strong>Dedicated GPUs</strong> under <strong>Generation configuration</strong> and 16-bit model weights.</td></tr><tr><td><strong>Rollouts per agent input</strong></td><td>2</td><td>Number of independent attempts the trainer scores and compares for one starting input. Each group needs at least two attempts.</td></tr><tr><td><strong>Maximum concurrent agents</strong></td><td>4 synchronous, 64 asynchronous</td><td>Limits concurrent agents per training GPU. Synchronous mode applies the limit within the current generation batch; asynchronous mode applies it across prompts. Dedicated rollout GPUs batch the agents' model requests. Waiting for generation counts toward each agent's rollout timeout.</td></tr><tr><td><strong>Maximum policy staleness (optimizer steps)</strong></td><td>4 in asynchronous mode</td><td>Regenerates a group if its oldest sampled turn is more than this many optimizer updates behind the current model. Accepts 0 through 8. Set to 0 to train only on groups sampled with the current weights.</td></tr><tr><td><strong>Maximum generated tokens per rollout</strong></td><td>1,024</td><td>Total tokens the model can generate across all turns, including reasoning and tool calls. Tool results count only toward the sequence length. Set this below <strong>Maximum sequence length (tokens)</strong> to leave room for the input.</td></tr><tr><td><strong>Maximum generated tokens per turn</strong></td><td>Unset</td><td>Caps a single model response. When unset, a turn can use the remaining rollout budget and sequence capacity. A per-turn limit must fit within the rollout budget.</td></tr><tr><td><strong>Maximum model calls per rollout</strong></td><td>4</td><td>Limits how many times the agent can call the model in one attempt. A single model call can request multiple tool executions.</td></tr><tr><td><strong>Rollout timeout (seconds)</strong></td><td>600</td><td>Time allowed for one attempt, including startup, tool calls, generation, and time waiting for generation. A timeout fails the run. Higher concurrency can increase wait time.</td></tr></tbody></table></div>
+<p>In asynchronous mode, higher policy staleness reserves more rollout GPU memory. Faster groups can enter training updates sooner. A slow group can become stale repeatedly, so a run that ends early may train on fewer slow prompts.</p>
+<h3 data-pagefind-weight="0.8" id="user-content-resource-sizing" level="3" node="[object Object]"><a aria-hidden="true" aria-label="Copy link to section" class="autolink-header" href="#resource-sizing" tabindex="-1"><svg class="autolink-img" fill="currentColor" height="25" viewbox="0 0 25 25" width="25" xmlns="http://www.w3.org/2000/svg"><path d="M20.368,10.29l-1.839,1.84a.75.75,0,1,1-1.061-1.06l1.84-1.841a3.214,3.214,0,0,0,0-4.539,3.286,3.286,0,0,0-4.538,0L11.411,8.05a2.3,2.3,0,0,0-.3.357,3.188,3.188,0,0,0,.3,4.183.75.75,0,1,1-1.061,1.06,4.664,4.664,0,0,1-.474-6.094,3.625,3.625,0,0,1,.474-.566l3.359-3.36a4.709,4.709,0,1,1,6.659,6.66Zm-7.779.06a.749.749,0,0,0,0,1.06,3.172,3.172,0,0,1,.749,3.353,3.068,3.068,0,0,1-.749,1.187L9.23,19.31a3.286,3.286,0,0,1-4.538,0,3.214,3.214,0,0,1,0-4.539l1.84-1.841a.75.75,0,1,0-1.061-1.06L3.632,13.71a4.709,4.709,0,1,0,6.659,6.66l3.359-3.36a4.546,4.546,0,0,0,1.105-1.756,4.712,4.712,0,0,0-1.105-4.9A.75.75,0,0,0,12.589,10.35Z"></path></svg></a>Resource sizing</h3>
+<div class="ptcom-design__tableContainer__9mtcec" data-pagefind-weight="0.5"><table><thead><tr><th>Setting</th><th>Default</th><th>What it controls</th></tr></thead><tbody><tr><td><strong>Training parallelism</strong></td><td>Automatic</td><td>Uses a full model replica on each training GPU. With multiple training GPUs, the trainer uses distributed data parallel (DDP) to synchronize updates.</td></tr><tr><td><strong>Generation configuration</strong></td><td>Shared GPUs</td><td>Generates agent responses on the training GPUs. Choose <strong>Dedicated GPUs</strong> to reserve separate GPUs for generation. Synchronous rollouts support either placement; asynchronous rollouts require dedicated GPUs.</td></tr><tr><td><strong>Rollout GPUs</strong></td><td>1 with dedicated GPUs</td><td>Number of GPUs reserved for generation when you select <strong>Dedicated GPUs</strong>. Leave at least one GPU for training.</td></tr><tr><td><strong>Generation GPU memory fraction</strong></td><td>0.3 shared, 0.9 dedicated</td><td>Fraction of each generation GPU's memory reserved for generating responses. On shared GPUs, increasing this leaves less memory for training.</td></tr></tbody></table></div>
+<p>To calculate the number of rollouts per optimizer update, multiply <strong>Batch size per training device</strong> by <strong>Gradient accumulation steps</strong> and by the number of training GPUs. Exclude dedicated rollout GPUs from the count. The result must be divisible by <strong>Rollouts per agent input</strong> so that each update contains complete reward groups.</p>
+<p>With one training GPU, the defaults give 8 rollouts per update (4 rollouts per batch × 2 batches). The trainer compares their rewards in 4 groups of 2.</p>
+<h2 data-pagefind-weight="0.9" id="user-content-validation" level="2" node="[object Object]"><a aria-hidden="true" aria-label="Copy link to section" class="autolink-header" href="#validation" tabindex="-1"><svg class="autolink-img" fill="currentColor" height="25" viewbox="0 0 25 25" width="25" xmlns="http://www.w3.org/2000/svg"><path d="M20.368,10.29l-1.839,1.84a.75.75,0,1,1-1.061-1.06l1.84-1.841a3.214,3.214,0,0,0,0-4.539,3.286,3.286,0,0,0-4.538,0L11.411,8.05a2.3,2.3,0,0,0-.3.357,3.188,3.188,0,0,0,.3,4.183.75.75,0,1,1-1.061,1.06,4.664,4.664,0,0,1-.474-6.094,3.625,3.625,0,0,1,.474-.566l3.359-3.36a4.709,4.709,0,1,1,6.659,6.66Zm-7.779.06a.749.749,0,0,0,0,1.06,3.172,3.172,0,0,1,.749,3.353,3.068,3.068,0,0,1-.749,1.187L9.23,19.31a3.286,3.286,0,0,1-4.538,0,3.214,3.214,0,0,1,0-4.539l1.84-1.841a.75.75,0,1,0-1.061-1.06L3.632,13.71a4.709,4.709,0,1,0,6.659,6.66l3.359-3.36a4.546,4.546,0,0,0,1.105-1.756,4.712,4.712,0,0,0-1.105-4.9A.75.75,0,0,0,12.589,10.35Z"></path></svg></a>Validation</h2>
+<p>The trainer evaluates on held-out examples during training. Select a <strong>Validation dataset</strong> with the same format and column names as the training dataset, or leave it unset for an automatic split. An explicit validation dataset is used as supplied, so keep its examples separate from your training data.</p>
+<p>The automatic split reserves whole examples using <strong>Random seed</strong> (default <code>42</code>).</p>
+<div class="ptcom-design__tableContainer__9mtcec" data-pagefind-weight="0.5"><table><thead><tr><th>Training examples before the split</th><th>Reserved for validation</th></tr></thead><tbody><tr><td>2 to 999</td><td>10%</td></tr><tr><td>1,000 to 9,999</td><td>5%</td></tr><tr><td>10,000 to 99,999</td><td>2%</td></tr><tr><td>100,000 or more</td><td>1%</td></tr></tbody></table></div>
+<p>The held-out count is rounded up. Automatic splitting requires at least two examples; a one-example training dataset needs a separate, nonempty validation dataset. For related examples that must stay together, provide your own split so the same task or conversation does not appear in both sets.</p>
+<p>By default, the trainer evaluates after each epoch. If you set a positive <strong>Maximum optimizer steps</strong>, the trainer chooses an interval for at most five scheduled evaluations. Validation also runs at the end of training.</p>
+<h2 data-pagefind-weight="0.9" id="user-content-related-trainers" level="2" node="[object Object]"><a aria-hidden="true" aria-label="Copy link to section" class="autolink-header" href="#related-trainers" tabindex="-1"><svg class="autolink-img" fill="currentColor" height="25" viewbox="0 0 25 25" width="25" xmlns="http://www.w3.org/2000/svg"><path d="M20.368,10.29l-1.839,1.84a.75.75,0,1,1-1.061-1.06l1.84-1.841a3.214,3.214,0,0,0,0-4.539,3.286,3.286,0,0,0-4.538,0L11.411,8.05a2.3,2.3,0,0,0-.3.357,3.188,3.188,0,0,0,.3,4.183.75.75,0,1,1-1.061,1.06,4.664,4.664,0,0,1-.474-6.094,3.625,3.625,0,0,1,.474-.566l3.359-3.36a4.709,4.709,0,1,1,6.659,6.66Zm-7.779.06a.749.749,0,0,0,0,1.06,3.172,3.172,0,0,1,.749,3.353,3.068,3.068,0,0,1-.749,1.187L9.23,19.31a3.286,3.286,0,0,1-4.538,0,3.214,3.214,0,0,1,0-4.539l1.84-1.841a.75.75,0,1,0-1.061-1.06L3.632,13.71a4.709,4.709,0,1,0,6.659,6.66l3.359-3.36a4.546,4.546,0,0,0,1.105-1.756,4.712,4.712,0,0,0-1.105-4.9A.75.75,0,0,0,12.589,10.35Z"></path></svg></a>Related trainers</h2>
+<ul>
+<li>If you have only the responses you want the model to produce, use the <a href="/docs/foundry/model-studio/trainers-sft/">SFT trainer</a>.</li>
+<li>If you have two responses to the same prompt and know which one you prefer, use the <a href="/docs/foundry/model-studio/trainers-dpo/">DPO trainer</a>.</li>
+</ul></div>
+</article>
+</body>
+</html>

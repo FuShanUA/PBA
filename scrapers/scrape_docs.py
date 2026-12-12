@@ -25,7 +25,7 @@ client = get_client()
 MODEL = "glm-5.2"
 PROVIDER = LLMProvider.DASHSCOPE
 MAX_WORDS_PER_CHUNK = 400
-CONTENT_SELECTOR = "div.ptcom-design__markdownDoc__1uarhel"
+CONTENT_SELECTOR = 'div[class*="ptcom-design__markdownDoc__"]'
 TRANSLATE_WORKERS = 1
 TRANSLATE_TIMEOUT = 90  # seconds per GLM call
 

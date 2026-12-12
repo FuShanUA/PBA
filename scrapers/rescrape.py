@@ -6,7 +6,7 @@ from playwright.sync_api import sync_playwright
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CONTENT_DIR = os.path.join(ROOT, "content", "docs")
-CONTENT_SELECTOR = "div.ptcom-design__markdownDoc__1uarhel"
+CONTENT_SELECTOR = 'div[class*="ptcom-design__markdownDoc__"]'
 
 def build_reader_html(title, content_html, lang="en"):
     lang_attr = "zh-CN" if lang == "zh" else "en"

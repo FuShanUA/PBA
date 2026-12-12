@@ -21,7 +21,7 @@ from translation_cleanup import sanitize_translated_html
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CONTENT_DIR = os.path.join(ROOT, "content", "docs")
 MAX_WORDS_PER_CHUNK = 400
-CONTENT_SELECTOR = "div.ptcom-design__markdownDoc__1uarhel"
+CONTENT_SELECTOR = 'div[class*="ptcom-design__markdownDoc__"]'
 
 # --- Term pairs (from postfdry config/terms.yml) ---
 TERM_PAIRS = {
