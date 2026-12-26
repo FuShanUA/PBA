@@ -25,6 +25,7 @@ th,td{border:1px solid #ddd;padding:8px;text-align:left}
 <p>Gmail 连接器是一个 <a href="/docs/foundry/data-integration/foundry-provided-drivers/">由 Palantir 提供的驱动程序</a> ，用于 Gmail。</p>
 <p>要创建新的 Gmail 源，请按照 <a href="/docs/foundry/data-integration/foundry-provided-drivers/#setup">Palantir 提供的驱动程序的标准设置流程</a>，然后使用以下部分进行 Gmail 特定的配置和网络设置。有关完整的属性参考，请参阅 <a href="https://cdn.cdata.com/help/DLM/jdbc/pg_connectionj.htm">官方 Gmail 驱动程序文档 ↗</a>.</p>
 <!-- -->
+<p>使用 Gmail 连接器浏览 Gmail 表格并将其同步到 Foundry 数据集。要在 Python 或 TypeScript v2 函数中调用 Gmail API，请配置一个使用委托 OAuth 2.0 的单独 REST API 源。 <a href="#call-the-gmail-api-from-functions">函数示例</a> 展示了如何读取邮件 ID 以及向已授权的邮箱发送邮件。</p>
 <!-- -->
 <h2 data-pagefind-weight="0.9" id="user-content-supported-capabilities" level="2" node="[object Object]"><a aria-hidden="true" aria-label="Copy link to section" class="autolink-header" href="#supported-capabilities" tabindex="-1"><svg class="autolink-img" fill="currentColor" height="25" viewbox="0 0 25 25" width="25" xmlns="http://www.w3.org/2000/svg"><path d="M20.368,10.29l-1.839,1.84a.75.75,0,1,1-1.061-1.06l1.84-1.841a3.214,3.214,0,0,0,0-4.539,3.286,3.286,0,0,0-4.538,0L11.411,8.05a2.3,2.3,0,0,0-.3.357,3.188,3.188,0,0,0,.3,4.183.75.75,0,1,1-1.061,1.06,4.664,4.664,0,0,1-.474-6.094,3.625,3.625,0,0,1,.474-.566l3.359-3.36a4.709,4.709,0,1,1,6.659,6.66Zm-7.779.06a.749.749,0,0,0,0,1.06,3.172,3.172,0,0,1,.749,3.353,3.068,3.068,0,0,1-.749,1.187L9.23,19.31a3.286,3.286,0,0,1-4.538,0,3.214,3.214,0,0,1,0-4.539l1.84-1.841a.75.75,0,1,0-1.061-1.06L3.632,13.71a4.709,4.709,0,1,0,6.659,6.66l3.359-3.36a4.546,4.546,0,0,0,1.105-1.756,4.712,4.712,0,0,0-1.105-4.9A.75.75,0,0,0,12.589,10.35Z"></path></svg></a>受支持的功能</h2>
 <div class="ptcom-design__tableContainer__9mtcec" data-pagefind-weight="0.5"><table><thead><tr><th>功能</th><th>状态</th></tr></thead><tbody><tr><td>探索</td><td>🟢 正式可用</td></tr><tr><td>批量同步</td><td>🟢 正式可用</td></tr><tr><td>增量</td><td>🟢 正式可用</td></tr><tr><td><a href="#oauth-20-authentication">OAuth 2.0 身份验证</a></td><td>🟢 正式可用</td></tr><tr><td><a href="#table-exports">表导出</a></td><td>🟢 正式可用</td></tr></tbody></table></div>
@@ -32,18 +33,367 @@ th,td{border:1px solid #ddd;padding:8px;text-align:left}
 <!-- -->
 <h2 data-pagefind-weight="0.9" id="user-content-configuration" level="2" node="[object Object]"><a aria-hidden="true" aria-label="Copy link to section" class="autolink-header" href="#configuration" tabindex="-1"><svg class="autolink-img" fill="currentColor" height="25" viewbox="0 0 25 25" width="25" xmlns="http://www.w3.org/2000/svg"><path d="M20.368,10.29l-1.839,1.84a.75.75,0,1,1-1.061-1.06l1.84-1.841a3.214,3.214,0,0,0,0-4.539,3.286,3.286,0,0,0-4.538,0L11.411,8.05a2.3,2.3,0,0,0-.3.357,3.188,3.188,0,0,0,.3,4.183.75.75,0,1,1-1.061,1.06,4.664,4.664,0,0,1-.474-6.094,3.625,3.625,0,0,1,.474-.566l3.359-3.36a4.709,4.709,0,1,1,6.659,6.66Zm-7.779.06a.749.749,0,0,0,0,1.06,3.172,3.172,0,0,1,.749,3.353,3.068,3.068,0,0,1-.749,1.187L9.23,19.31a3.286,3.286,0,0,1-4.538,0,3.214,3.214,0,0,1,0-4.539l1.84-1.841a.75.75,0,1,0-1.061-1.06L3.632,13.71a4.709,4.709,0,1,0,6.659,6.66l3.359-3.36a4.546,4.546,0,0,0,1.105-1.756,4.712,4.712,0,0,0-1.105-4.9A.75.75,0,0,0,12.589,10.35Z"></path></svg></a>配置</h2>
 <p>以下属性为必填项或推荐项。</p>
-<div class="ptcom-design__tableContainer__9mtcec" data-pagefind-weight="0.5"><table><thead><tr><th>属性</th><th>是否必填？</th><th>描述</th><th>默认值</th></tr></thead><tbody><tr><td><a href="https://cdn.cdata.com/help/DLM/jdbc/RSBGmail_p_Schema.htm"><code>Schema</code> ↗</a></td><td>必填</td><td>用于指定要使用的 Gmail API，可以是 REST（默认）或 IMAP。</td><td><code>REST</code></td></tr><tr><td><a href="https://cdn.cdata.com/help/DLM/jdbc/RSBGmail_p_AuthScheme.htm"><code>AuthScheme</code> ↗</a></td><td>推荐</td><td>连接到 Gmail 时使用的身份验证类型。</td><td><code>OAuthJWT</code></td></tr><tr><td><a href="https://cdn.cdata.com/help/DLM/jdbc/RSBGmail_p_InitiateOAuth.htm"><code>InitiateOAuth</code> ↗</a></td><td>推荐</td><td>网络</td><td><code>GETANDREFRESH</code></td></tr><tr><td><a href="https://cdn.cdata.com/help/DLM/jdbc/RSBGmail_p_OAuthClientId.htm"><code>OAuthClientId</code> ↗</a></td><td>推荐</td><td>《OAuthClientSecret ↗》</td><td>—</td></tr><tr><td><a href="https://cdn.cdata.com/help/DLM/jdbc/RSBGmail_p_OAuthClientSecret.htm"><code>OAuthClientSecret</code> ↗</a></td><td>推荐</td><td>指定分配给自定义 OAuth 应用程序的客户端密钥。此机密值用于向 OAuth 授权服务器验证应用程序的身份。</td><td>—</td></tr><tr><td><a href="https://cdn.cdata.com/help/DLM/jdbc/RSBGmail_p_OAuthJWTCert.htm"><code>OAuthJWTCert</code> ↗</a></td><td>推荐</td><td>提供客户端证书的 JWT 证书存储的名称。</td><td>—</td></tr><tr><td><a href="https://cdn.cdata.com/help/DLM/jdbc/RSBGmail_p_OAuthJWTCertType.htm"><code>OAuthJWTCertType</code> ↗</a></td><td>推荐</td><td>标识包含 JWT 证书的密钥存储的类型。</td><td><code>GOOGLEJSONBLOB</code></td></tr><tr><td><a href="https://cdn.cdata.com/help/DLM/jdbc/RSBGmail_p_OAuthJWTSubject.htm"><code>OAuthJWTSubject</code> ↗</a></td><td>推荐</td><td>网络连接</td><td>—</td></tr></tbody></table></div>
+<div class="ptcom-design__tableContainer__9mtcec" data-pagefind-weight="0.5"><table><thead><tr><th>属性</th><th>是否必填？</th><th>描述</th><th>标题可将排序方式切换为</th></tr></thead><tbody><tr><td><a href="https://cdn.cdata.com/help/DLM/jdbc/RSBGmail_p_Schema.htm"><code>Schema</code> ↗</a></td><td>必填</td><td>用于指定要使用的 Gmail API，可以是 REST（默认）或 IMAP。</td><td><code>REST</code></td></tr><tr><td><a href="https://cdn.cdata.com/help/DLM/jdbc/RSBGmail_p_AuthScheme.htm"><code>AuthScheme</code> ↗</a></td><td>推荐</td><td>连接到 Gmail 时使用的身份验证类型。</td><td><code>OAuthJWT</code></td></tr><tr><td><a href="https://cdn.cdata.com/help/DLM/jdbc/RSBGmail_p_InitiateOAuth.htm"><code>InitiateOAuth</code> ↗</a></td><td>推荐</td><td>网络</td><td><code>GETANDREFRESH</code></td></tr><tr><td><a href="https://cdn.cdata.com/help/DLM/jdbc/RSBGmail_p_OAuthClientId.htm"><code>OAuthClientId</code> ↗</a></td><td>推荐</td><td>《OAuthClientSecret ↗》</td><td>—</td></tr><tr><td><a href="https://cdn.cdata.com/help/DLM/jdbc/RSBGmail_p_OAuthClientSecret.htm"><code>OAuthClientSecret</code> ↗</a></td><td>推荐</td><td>指定分配给自定义 OAuth 应用程序的客户端密钥。此机密值用于向 OAuth 授权服务器验证应用程序的身份。</td><td>—</td></tr><tr><td><a href="https://cdn.cdata.com/help/DLM/jdbc/RSBGmail_p_OAuthJWTCert.htm"><code>OAuthJWTCert</code> ↗</a></td><td>推荐</td><td>提供客户端证书的 JWT 证书存储的名称。</td><td>—</td></tr><tr><td><a href="https://cdn.cdata.com/help/DLM/jdbc/RSBGmail_p_OAuthJWTCertType.htm"><code>OAuthJWTCertType</code> ↗</a></td><td>推荐</td><td>标识包含 JWT 证书的密钥存储的类型。</td><td><code>GOOGLEJSONBLOB</code></td></tr><tr><td><a href="https://cdn.cdata.com/help/DLM/jdbc/RSBGmail_p_OAuthJWTSubject.htm"><code>OAuthJWTSubject</code> ↗</a></td><td>推荐</td><td>网络连接</td><td>—</td></tr></tbody></table></div>
 <!-- -->
 <!-- -->
 <h2 data-pagefind-weight="0.9" id="user-content-networking" level="2" node="[object Object]"><a aria-hidden="true" aria-label="Copy link to section" class="autolink-header" href="#networking" tabindex="-1"><svg class="autolink-img" fill="currentColor" height="25" viewbox="0 0 25 25" width="25" xmlns="http://www.w3.org/2000/svg"><path d="M20.368,10.29l-1.839,1.84a.75.75,0,1,1-1.061-1.06l1.84-1.841a3.214,3.214,0,0,0,0-4.539,3.286,3.286,0,0,0-4.538,0L11.411,8.05a2.3,2.3,0,0,0-.3.357,3.188,3.188,0,0,0,.3,4.183.75.75,0,1,1-1.061,1.06,4.664,4.664,0,0,1-.474-6.094,3.625,3.625,0,0,1,.474-.566l3.359-3.36a4.709,4.709,0,1,1,6.659,6.66Zm-7.779.06a.749.749,0,0,0,0,1.06,3.172,3.172,0,0,1,.749,3.353,3.068,3.068,0,0,1-.749,1.187L9.23,19.31a3.286,3.286,0,0,1-4.538,0,3.214,3.214,0,0,1,0-4.539l1.84-1.841a.75.75,0,1,0-1.061-1.06L3.632,13.71a4.709,4.709,0,1,0,6.659,6.66l3.359-3.36a4.546,4.546,0,0,0,1.105-1.756,4.712,4.712,0,0,0-1.105-4.9A.75.75,0,0,0,12.589,10.35Z"></path></svg></a>网络</h2>
 <p>下表列出了源运行时必须能够访问的域。</p>
 <p>为每个域名添加相应的 <a href="/docs/foundry/administration/configure-egress/">出口策略</a>。如果该源托管在本地且无法从 Foundry 直接访问，请改用 <a href="/docs/foundry/administration/configure-egress/#agent-proxy-egress-policies">代理出口策略</a> 作为替代。代理主机本身也必须能够访问列出的域。请参阅 <a href="/docs/foundry/data-connection/agent-proxy/">使用代理作为代理服务器</a> 了解详情。</p>
-<div class="ptcom-design__tableContainer__9mtcec" data-pagefind-weight="0.5"><table><thead><tr><th>域名</th><th>必需</th></tr></thead><tbody><tr><td>accounts.google.com</td><td>始终需要。OAuth 必需</td></tr><tr><td>googleapis.com</td><td>始终</td></tr></tbody></table></div>
+<div class="ptcom-design__tableContainer__9mtcec" data-pagefind-weight="0.5"><table><thead><tr><th>域名</th><th>必需</th></tr></thead><tbody><tr><td>accounts.google.com</td><td>始终需要。OAuth 必需</td></tr><tr><td><a href="http://www.googleapis.com">www.googleapis.com</a></td><td>始终</td></tr></tbody></table></div>
 <!-- -->
+<p>该表格涵盖了 REST 访问和用户 OAuth 授权。其他架构和身份验证方法可能需要额外的域名；请查阅 <a href="https://cdn.cdata.com/help/DLM/jdbc/pg_connectionj.htm">CData 连接指南 ↗</a> 以了解您的配置。</p>
 <!-- -->
 <h2 data-pagefind-weight="0.9" id="user-content-oauth-20-authentication" level="2" node="[object Object]"><a aria-hidden="true" aria-label="Copy link to section" class="autolink-header" href="#oauth-20-authentication" tabindex="-1"><svg class="autolink-img" fill="currentColor" height="25" viewbox="0 0 25 25" width="25" xmlns="http://www.w3.org/2000/svg"><path d="M20.368,10.29l-1.839,1.84a.75.75,0,1,1-1.061-1.06l1.84-1.841a3.214,3.214,0,0,0,0-4.539,3.286,3.286,0,0,0-4.538,0L11.411,8.05a2.3,2.3,0,0,0-.3.357,3.188,3.188,0,0,0,.3,4.183.75.75,0,1,1-1.061,1.06,4.664,4.664,0,0,1-.474-6.094,3.625,3.625,0,0,1,.474-.566l3.359-3.36a4.709,4.709,0,1,1,6.659,6.66Zm-7.779.06a.749.749,0,0,0,0,1.06,3.172,3.172,0,0,1,.749,3.353,3.068,3.068,0,0,1-.749,1.187L9.23,19.31a3.286,3.286,0,0,1-4.538,0,3.214,3.214,0,0,1,0-4.539l1.84-1.841a.75.75,0,1,0-1.061-1.06L3.632,13.71a4.709,4.709,0,1,0,6.659,6.66l3.359-3.36a4.546,4.546,0,0,0,1.105-1.756,4.712,4.712,0,0,0-1.105-4.9A.75.75,0,0,0,12.589,10.35Z"></path></svg></a>OAuth 2.0 身份验证</h2>
 <p>此连接器支持 OAuth 2.0 身份验证。请按照 <a href="/docs/foundry/data-integration/foundry-provided-drivers/#oauth-20-authentication">Palantir 提供的驱动程序的 OAuth 2.0 指南</a> 来配置和授权连接。</p>
 <!-- -->
+<h3 data-pagefind-weight="0.8" id="user-content-connect-a-user-mailbox" level="3" node="[object Object]"><a aria-hidden="true" aria-label="Copy link to section" class="autolink-header" href="#connect-a-user-mailbox" tabindex="-1"><svg class="autolink-img" fill="currentColor" height="25" viewbox="0 0 25 25" width="25" xmlns="http://www.w3.org/2000/svg"><path d="M20.368,10.29l-1.839,1.84a.75.75,0,1,1-1.061-1.06l1.84-1.841a3.214,3.214,0,0,0,0-4.539,3.286,3.286,0,0,0-4.538,0L11.411,8.05a2.3,2.3,0,0,0-.3.357,3.188,3.188,0,0,0,.3,4.183.75.75,0,1,1-1.061,1.06,4.664,4.664,0,0,1-.474-6.094,3.625,3.625,0,0,1,.474-.566l3.359-3.36a4.709,4.709,0,1,1,6.659,6.66Zm-7.779.06a.749.749,0,0,0,0,1.06,3.172,3.172,0,0,1,.749,3.353,3.068,3.068,0,0,1-.749,1.187L9.23,19.31a3.286,3.286,0,0,1-4.538,0,3.214,3.214,0,0,1,0-4.539l1.84-1.841a.75.75,0,1,0-1.061-1.06L3.632,13.71a4.709,4.709,0,1,0,6.659,6.66l3.359-3.36a4.546,4.546,0,0,0,1.105-1.756,4.712,4.712,0,0,0-1.105-4.9A.75.75,0,0,0,12.589,10.35Z"></path></svg></a>连接用户邮箱</h3>
+<p>在您的终端会话中将 <code>AuthScheme</code> 用于访问邮箱的身份：</p>
+<div class="ptcom-design__tableContainer__9mtcec" data-pagefind-weight="0.5"><table><thead><tr><th>标题可将排序方式切换为</th><th>身份</th><th>使用场景</th></tr></thead><tbody><tr><td><code>OAuth</code></td><td>已登录用户</td><td>个人 Gmail 或 Google Workspace 用户授予对其邮箱的访问权限。</td></tr><tr><td><code>OAuthJWT</code></td><td>Google Workspace 服务账号</td><td>通过全域委派模拟 Workspace 邮箱用户。</td></tr></tbody></table></div>
+<p>要配置 <code>OAuthJWT</code>切换而导致数据重复，请按照 <a href="https://cdn.cdata.com/help/DLM/jdbc/pg_connectionj.htm">CData 连接指南 ↗</a>。以下步骤配置 <code>OAuth</code>.</p>
+<p>对于用户 OAuth，请在您的 Google Cloud 项目中启用 Gmail API，并按照 <a href="https://developers.google.com/workspace/guides/create-credentials#oauth-client-id">Google OAuth 设置指南 ↗</a>创建一个 Web OAuth 客户端。在该客户端中注册 Foundry 显示的重定向 URI，然后配置原生源：</p>
+<div class="ptcom-design__tableContainer__9mtcec" data-pagefind-weight="0.5"><table><thead><tr><th>属性</th><th>标题可将排序方式切换为</th></tr></thead><tbody><tr><td><code>Schema</code></td><td><code>REST</code></td></tr><tr><td><code>AuthScheme</code></td><td><code>OAuth</code></td></tr><tr><td><code>InitiateOAuth</code></td><td><code>GETANDREFRESH</code></td></tr><tr><td><code>OAuthClientId</code></td><td>您的 Google OAuth 客户端 ID</td></tr><tr><td><code>OAuthClientSecret</code></td><td>您的客户端密钥，存储在加密字段中</td></tr><tr><td><code>CallbackURL</code></td><td>已在 Google 注册的 Foundry 重定向 URI；如果缺失，请添加此可选属性</td></tr></tbody></table></div>
+<p>移除未使用的 <code>OAuthJWTCert</code>, <code>OAuthJWTCertType</code>日 <code>OAuthJWTSubject</code> 属性。保存源，导航到源概览页面，然后选择 <strong>授权</strong> 在顶部横幅中。然后，以邮箱用户身份完成 Google 同意流程。稍后如需续订或撤销授权，请按照 <a href="/docs/foundry/data-integration/foundry-provided-drivers/#oauth-20-authentication">Palantir 提供的驱动程序的 OAuth 2.0 流程</a>.</p>
+<h2 data-pagefind-weight="0.9" id="user-content-call-the-gmail-api-from-functions" level="2" node="[object Object]"><a aria-hidden="true" aria-label="Copy link to section" class="autolink-header" href="#call-the-gmail-api-from-functions" tabindex="-1"><svg class="autolink-img" fill="currentColor" height="25" viewbox="0 0 25 25" width="25" xmlns="http://www.w3.org/2000/svg"><path d="M20.368,10.29l-1.839,1.84a.75.75,0,1,1-1.061-1.06l1.84-1.841a3.214,3.214,0,0,0,0-4.539,3.286,3.286,0,0,0-4.538,0L11.411,8.05a2.3,2.3,0,0,0-.3.357,3.188,3.188,0,0,0,.3,4.183.75.75,0,1,1-1.061,1.06,4.664,4.664,0,0,1-.474-6.094,3.625,3.625,0,0,1,.474-.566l3.359-3.36a4.709,4.709,0,1,1,6.659,6.66Zm-7.779.06a.749.749,0,0,0,0,1.06,3.172,3.172,0,0,1,.749,3.353,3.068,3.068,0,0,1-.749,1.187L9.23,19.31a3.286,3.286,0,0,1-4.538,0,3.214,3.214,0,0,1,0-4.539l1.84-1.841a.75.75,0,1,0-1.061-1.06L3.632,13.71a4.709,4.709,0,1,0,6.659,6.66l3.359-3.36a4.546,4.546,0,0,0,1.105-1.756,4.712,4.712,0,0,0-1.105-4.9A.75.75,0,0,0,12.589,10.35Z"></path></svg></a>在函数中调用 Gmail API</h2>
+<p>创建一个 <a href="/docs/foundry/available-connectors/rest-apis/#rest-api-source">REST API 源</a> 为 <code>https://www.googleapis.com</code> 使用以下内容进行身份验证 <a href="/docs/foundry/administration/configure-outbound-applications/">OAuth 2.0 出站应用程序</a>。使用以下设置配置出站应用程序：</p>
+<div class="ptcom-design__tableContainer__9mtcec" data-pagefind-weight="0.5"><table><thead><tr><th>设置</th><th>标题可将排序方式切换为</th></tr></thead><tbody><tr><td>授权端点</td><td><code>https://accounts.google.com/o/oauth2/v2/auth</code></td></tr><tr><td>令牌端点</td><td><code>https://oauth2.googleapis.com/token</code></td></tr><tr><td>客户端 ID 和客户端密钥</td><td>您的 Google Web OAuth 客户端的凭据</td></tr><tr><td>重定向 URI</td><td>Foundry 显示的 URI，已在 Google 注册</td></tr><tr><td>读取权限范围</td><td><code>https://www.googleapis.com/auth/gmail.readonly</code></td></tr><tr><td>发送权限范围</td><td><code>https://www.googleapis.com/auth/gmail.send</code></td></tr></tbody></table></div>
+<p>仅请求 <a href="https://developers.google.com/workspace/gmail/api/auth/scopes">Google 权限范围 ↗</a> 中您的操作所需的部分。发送示例还会检查邮箱配置文件，因此同时使用这两个权限范围。为以下内容添加直接网络出口策略 <code>accounts.google.com:443</code>, <code>oauth2.googleapis.com:443</code>日 <code>www.googleapis.com:443</code>.</p>
+<p>请按照 <a href="/docs/foundry/functions/api-calls/#configure-access-to-external-apis">配置对外部 API 的访问</a> 以在源上启用导出和代码导入。然后，使用以下命令将源导入到您的函数仓库中 <a href="/docs/foundry/functions/resource-imports-sidebar/">要从函数中发起 API 调用，您必须首先使用</a>。在运行已发布的函数之前，请以调用用户身份为出站应用程序授权；为原生 Gmail 源授权并不会为此出站应用程序授权。有关执行模式和令牌刷新限制，请参阅 <a href="/docs/foundry/functions/api-calls/#use-oauth-20-with-outbound-applications">PostgreSQL 源</a>.</p>
+<p>替换 <code>&lt;GMAIL_API_SOURCE_RID&gt;</code> 使用导入的 REST API 源的 RID。将 <code>requests</code> 添加到 Python 仓库的依赖项中。请将每个 TypeScript v2 示例放在单独的文件中，因为每个示例都使用默认导出。</p>
+<h3 data-pagefind-weight="0.8" id="user-content-read-message-ids" level="3" node="[object Object]"><a aria-hidden="true" aria-label="Copy link to section" class="autolink-header" href="#read-message-ids" tabindex="-1"><svg class="autolink-img" fill="currentColor" height="25" viewbox="0 0 25 25" width="25" xmlns="http://www.w3.org/2000/svg"><path d="M20.368,10.29l-1.839,1.84a.75.75,0,1,1-1.061-1.06l1.84-1.841a3.214,3.214,0,0,0,0-4.539,3.286,3.286,0,0,0-4.538,0L11.411,8.05a2.3,2.3,0,0,0-.3.357,3.188,3.188,0,0,0,.3,4.183.75.75,0,1,1-1.061,1.06,4.664,4.664,0,0,1-.474-6.094,3.625,3.625,0,0,1,.474-.566l3.359-3.36a4.709,4.709,0,1,1,6.659,6.66Zm-7.779.06a.749.749,0,0,0,0,1.06,3.172,3.172,0,0,1,.749,3.353,3.068,3.068,0,0,1-.749,1.187L9.23,19.31a3.286,3.286,0,0,1-4.538,0,3.214,3.214,0,0,1,0-4.539l1.84-1.841a.75.75,0,1,0-1.061-1.06L3.632,13.71a4.709,4.709,0,1,0,6.659,6.66l3.359-3.36a4.546,4.546,0,0,0,1.105-1.756,4.712,4.712,0,0,0-1.105-4.9A.75.75,0,0,0,12.589,10.35Z"></path></svg></a>读取邮件 ID</h3>
+<p>这些示例最多返回一个邮件 ID，而不读取邮件内容。如果邮箱为空，示例将返回一个空列表。</p>
+<div><div class="ptcom-design__codeTabBar__17fxenc"><button class="ptcom-design__tabButton__17fxenc ptcom-design__isSelected__17fxenc">Python 函数</button><button class="ptcom-design__tabButton__17fxenc">TypeScript v2 函数</button></div><div><div class=""><pre><div class="ptcom-design__wrapper__12wpwnx" data-pagefind-weight="0.5"><span class="ptcom-design__clipboard__1l1gb20 ptcom-design__clipboard__12wpwnx"><span class="ptcom-design__confirmation__1l1gb20" data-pagefind-ignore="true">Copied!</span><svg aria-hidden="true" aria-label="clipboard" data-view-component="true" height="16" version="1.1" viewbox="0 0 16 16" width="16"><path d="M0 6.75C0 5.784.784 5 1.75 5h1.5a.75.75 0 010 1.5h-1.5a.25.25 0 00-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 00.25-.25v-1.5a.75.75 0 011.5 0v1.5A1.75 1.75 0 019.25 16h-7.5A1.75 1.75 0 010 14.25v-7.5z" fill="currentColor" fill-rule="evenodd"></path><path d="M5 1.75C5 .784 5.784 0 6.75 0h7.5C15.216 0 16 .784 16 1.75v7.5A1.75 1.75 0 0114.25 11h-7.5A1.75 1.75 0 015 9.25v-7.5zm1.75-.25a.25.25 0 00-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 00.25-.25v-7.5a.25.25 0 00-.25-.25h-7.5z" fill="currentColor" fill-rule="evenodd"></path></svg></span><div style="text-align:left;white-space:pre;word-spacing:normal;word-break:normal;word-wrap:normal;color:#c3cee3;background:#263238;font-family:'SF Mono', Menlo, Consolas, Monaco, Inconsolata, 'Fira Mono', 'Droid Sans Mono', 'Source Code Pro', monospace;font-size:14px;line-height:1.5em;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-hyphens:none;-moz-hyphens:none;-ms-hyphens:none;hyphens:none;overflow:auto;position:relative;margin:0;padding:0.75em"><code style="text-align:left;white-space:pre;word-spacing:normal;word-break:normal;word-wrap:normal;color:#c3cee3;background:#263238;font-family:'SF Mono', Menlo, Consolas, Monaco, Inconsolata, 'Fira Mono', 'Droid Sans Mono', 'Source Code Pro', monospace;font-size:14px;line-height:1.5em;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-hyphens:none;-moz-hyphens:none;-ms-hyphens:none;hyphens:none;float:left;padding-right:10px"><span class="react-syntax-highlighter-line-number">1
+</span><span class="react-syntax-highlighter-line-number">2
+</span><span class="react-syntax-highlighter-line-number">3
+</span><span class="react-syntax-highlighter-line-number">4
+</span><span class="react-syntax-highlighter-line-number">5
+</span><span class="react-syntax-highlighter-line-number">6
+</span><span class="react-syntax-highlighter-line-number">7
+</span><span class="react-syntax-highlighter-line-number">8
+</span><span class="react-syntax-highlighter-line-number">9
+</span><span class="react-syntax-highlighter-line-number">10
+</span><span class="react-syntax-highlighter-line-number">11
+</span><span class="react-syntax-highlighter-line-number">12
+</span><span class="react-syntax-highlighter-line-number">13
+</span><span class="react-syntax-highlighter-line-number">14
+</span><span class="react-syntax-highlighter-line-number">15
+</span><span class="react-syntax-highlighter-line-number">16
+</span><span class="react-syntax-highlighter-line-number">17
+</span><span class="react-syntax-highlighter-line-number">18
+</span><span class="react-syntax-highlighter-line-number">19
+</span><span class="react-syntax-highlighter-line-number">20
+</span><span class="react-syntax-highlighter-line-number">21
+</span><span class="react-syntax-highlighter-line-number">22
+</span><span class="react-syntax-highlighter-line-number">23
+</span><span class="react-syntax-highlighter-line-number">24
+</span><span class="react-syntax-highlighter-line-number">25
+</span><span class="react-syntax-highlighter-line-number">26
+</span><span class="react-syntax-highlighter-line-number">27
+</span><span class="react-syntax-highlighter-line-number">28
+</span><span class="react-syntax-highlighter-line-number">29
+</span></code><code class="language-python" style="white-space:pre;text-align:left;word-spacing:normal;word-break:normal;word-wrap:normal;color:#c3cee3;background:#263238;font-family:'SF Mono', Menlo, Consolas, Monaco, Inconsolata, 'Fira Mono', 'Droid Sans Mono', 'Source Code Pro', monospace;font-size:14px;line-height:1.5em;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-hyphens:none;-moz-hyphens:none;-ms-hyphens:none;hyphens:none">import requests
+from external_systems.sources import OauthCredentials
+from functions.api import UserFacingError, function
+from functions.sources import get_source
+
+SOURCE_RID = "&lt;GMAIL_API_SOURCE_RID&gt;"
+
+
+@function(sources=[SOURCE_RID])
+def gmail_message_ids() -&gt; list[str]:
+    source = get_source(rid=SOURCE_RID)
+    credentials = source.get_session_credentials().get()
+    if not isinstance(credentials, OauthCredentials) or not credentials.access_token:
+        raise UserFacingError("Authorize the Gmail outbound application first")
+
+    with requests.Session() as session:
+        proxy = source.get_https_proxy_uri()
+        if proxy:
+            session.proxies.update({"http": proxy, "https": proxy})
+        response = session.get(
+            "https://www.googleapis.com/gmail/v1/users/me/messages",
+            params={"maxResults": 1},
+            headers={"Authorization": f"Bearer {credentials.access_token}"},
+            timeout=(10, 30),
+            allow_redirects=False,
+        )
+        if response.status_code != 200:
+            raise UserFacingError(f"Gmail message list failed with HTTP {response.status_code}")
+        return [message["id"] for message in response.json().get("messages", [])]</code></div></div></pre></div><div class="ptcom-design__isHidden__17fxenc"><pre><div class="ptcom-design__wrapper__12wpwnx" data-pagefind-weight="0.5"><span class="ptcom-design__clipboard__1l1gb20 ptcom-design__clipboard__12wpwnx"><span class="ptcom-design__confirmation__1l1gb20" data-pagefind-ignore="true">Copied!</span><svg aria-hidden="true" aria-label="clipboard" data-view-component="true" height="16" version="1.1" viewbox="0 0 16 16" width="16"><path d="M0 6.75C0 5.784.784 5 1.75 5h1.5a.75.75 0 010 1.5h-1.5a.25.25 0 00-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 00.25-.25v-1.5a.75.75 0 011.5 0v1.5A1.75 1.75 0 019.25 16h-7.5A1.75 1.75 0 010 14.25v-7.5z" fill="currentColor" fill-rule="evenodd"></path><path d="M5 1.75C5 .784 5.784 0 6.75 0h7.5C15.216 0 16 .784 16 1.75v7.5A1.75 1.75 0 0114.25 11h-7.5A1.75 1.75 0 015 9.25v-7.5zm1.75-.25a.25.25 0 00-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 00.25-.25v-7.5a.25.25 0 00-.25-.25h-7.5z" fill="currentColor" fill-rule="evenodd"></path></svg></span><div style="text-align:left;white-space:pre;word-spacing:normal;word-break:normal;word-wrap:normal;color:#c3cee3;background:#263238;font-family:'SF Mono', Menlo, Consolas, Monaco, Inconsolata, 'Fira Mono', 'Droid Sans Mono', 'Source Code Pro', monospace;font-size:14px;line-height:1.5em;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-hyphens:none;-moz-hyphens:none;-ms-hyphens:none;hyphens:none;overflow:auto;position:relative;margin:0;padding:0.75em"><code style="text-align:left;white-space:pre;word-spacing:normal;word-break:normal;word-wrap:normal;color:#c3cee3;background:#263238;font-family:'SF Mono', Menlo, Consolas, Monaco, Inconsolata, 'Fira Mono', 'Droid Sans Mono', 'Source Code Pro', monospace;font-size:14px;line-height:1.5em;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-hyphens:none;-moz-hyphens:none;-ms-hyphens:none;hyphens:none;float:left;padding-right:10px"><span class="react-syntax-highlighter-line-number">1
+</span><span class="react-syntax-highlighter-line-number">2
+</span><span class="react-syntax-highlighter-line-number">3
+</span><span class="react-syntax-highlighter-line-number">4
+</span><span class="react-syntax-highlighter-line-number">5
+</span><span class="react-syntax-highlighter-line-number">6
+</span><span class="react-syntax-highlighter-line-number">7
+</span><span class="react-syntax-highlighter-line-number">8
+</span><span class="react-syntax-highlighter-line-number">9
+</span><span class="react-syntax-highlighter-line-number">10
+</span><span class="react-syntax-highlighter-line-number">11
+</span><span class="react-syntax-highlighter-line-number">12
+</span><span class="react-syntax-highlighter-line-number">13
+</span><span class="react-syntax-highlighter-line-number">14
+</span><span class="react-syntax-highlighter-line-number">15
+</span><span class="react-syntax-highlighter-line-number">16
+</span><span class="react-syntax-highlighter-line-number">17
+</span><span class="react-syntax-highlighter-line-number">18
+</span><span class="react-syntax-highlighter-line-number">19
+</span><span class="react-syntax-highlighter-line-number">20
+</span><span class="react-syntax-highlighter-line-number">21
+</span><span class="react-syntax-highlighter-line-number">22
+</span><span class="react-syntax-highlighter-line-number">23
+</span><span class="react-syntax-highlighter-line-number">24
+</span><span class="react-syntax-highlighter-line-number">25
+</span><span class="react-syntax-highlighter-line-number">26
+</span><span class="react-syntax-highlighter-line-number">27
+</span><span class="react-syntax-highlighter-line-number">28
+</span><span class="react-syntax-highlighter-line-number">29
+</span><span class="react-syntax-highlighter-line-number">30
+</span><span class="react-syntax-highlighter-line-number">31
+</span><span class="react-syntax-highlighter-line-number">32
+</span><span class="react-syntax-highlighter-line-number">33
+</span></code><code class="language-typescript" style="white-space:pre;text-align:left;word-spacing:normal;word-break:normal;word-wrap:normal;color:#c3cee3;background:#263238;font-family:'SF Mono', Menlo, Consolas, Monaco, Inconsolata, 'Fira Mono', 'Droid Sans Mono', 'Source Code Pro', monospace;font-size:14px;line-height:1.5em;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-hyphens:none;-moz-hyphens:none;-ms-hyphens:none;hyphens:none">import { UserFacingError } from "@osdk/functions";
+import { getFetch, getSource } from "@palantir/functions-sources";
+
+const SOURCE_RID = "&lt;GMAIL_API_SOURCE_RID&gt;";
+export const config = { sources: [SOURCE_RID] };
+
+export default async function gmailMessageIds(): Promise&lt;string[]&gt; {
+  const source = await getSource({ rid: SOURCE_RID });
+  const credentials = await source.sessionCredentials?.get();
+  if (!credentials || credentials.type !== "oauth" || !credentials.accessToken) {
+    throw new UserFacingError("Authorize the Gmail outbound application first");
+  }
+  const sourceFetch = await getFetch(source);
+  const controller = new AbortController();
+  const timer = setTimeout(() =&gt; controller.abort(), 30000);
+  try {
+    const response = await sourceFetch(
+      "https://www.googleapis.com/gmail/v1/users/me/messages?maxResults=1",
+      {
+        headers: { Authorization: `Bearer ${credentials.accessToken}` },
+        signal: controller.signal,
+        redirect: "error",
+      },
+    );
+    if (response.status !== 200) {
+      throw new UserFacingError(`Gmail message list failed with HTTP ${response.status}`);
+    }
+    const result = (await response.json()) as { messages?: Array&lt;{ id: string }&gt; };
+    return (result.messages ?? []).map(message =&gt; message.id);
+  } finally {
+    clearTimeout(timer);
+  }
+}</code></div></div></pre></div></div></div>
+<h3 data-pagefind-weight="0.8" id="user-content-send-a-message-to-yourself" level="3" node="[object Object]"><a aria-hidden="true" aria-label="Copy link to section" class="autolink-header" href="#send-a-message-to-yourself" tabindex="-1"><svg class="autolink-img" fill="currentColor" height="25" viewbox="0 0 25 25" width="25" xmlns="http://www.w3.org/2000/svg"><path d="M20.368,10.29l-1.839,1.84a.75.75,0,1,1-1.061-1.06l1.84-1.841a3.214,3.214,0,0,0,0-4.539,3.286,3.286,0,0,0-4.538,0L11.411,8.05a2.3,2.3,0,0,0-.3.357,3.188,3.188,0,0,0,.3,4.183.75.75,0,1,1-1.061,1.06,4.664,4.664,0,0,1-.474-6.094,3.625,3.625,0,0,1,.474-.566l3.359-3.36a4.709,4.709,0,1,1,6.659,6.66Zm-7.779.06a.749.749,0,0,0,0,1.06,3.172,3.172,0,0,1,.749,3.353,3.068,3.068,0,0,1-.749,1.187L9.23,19.31a3.286,3.286,0,0,1-4.538,0,3.214,3.214,0,0,1,0-4.539l1.84-1.841a.75.75,0,1,0-1.061-1.06L3.632,13.71a4.709,4.709,0,1,0,6.659,6.66l3.359-3.36a4.546,4.546,0,0,0,1.105-1.756,4.712,4.712,0,0,0-1.105-4.9A.75.75,0,0,0,12.589,10.35Z"></path></svg></a>向自己发送邮件</h3>
+<p>这些示例使用 <a href="https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/send"><code>messages.send</code> ↗</a> 向已授权的邮箱发送一封纯文本邮件。将 <code>&lt;YOUR_GMAIL_ADDRESS&gt;</code> 替换为已授权邮箱的地址，然后设置 <code>confirm</code> 参数的值修改为 <code>true</code> 以发送邮件。每个示例都会返回已发送邮件的 Gmail ID；请保留此 ID 以供参考。</p>
+<div class="ptcom-design__callout__19o1cwu ptcom-design__warning__19o1cwu"><svg class="ptcom-design__icon__19o1cwu" fill="currentColor" height="20" role="img" viewbox="0 0 20 20" width="20"><path d="M11,2H9L2,15v2H18V15.5ZM10,15a1,1,0,1,1,1-1A1,1,0,0,1,10,15Zm1-3H9V6h2Z"></path></svg><p>这些示例会发送真实邮件，每次调用都会发送另一封邮件。请一次只运行一个调用。如果请求结果不明确，请检查 <strong>已发送</strong> 邮箱文件夹，然后再重试。</p></div>
+<div><div class="ptcom-design__codeTabBar__17fxenc"><button class="ptcom-design__tabButton__17fxenc ptcom-design__isSelected__17fxenc">Python 函数</button><button class="ptcom-design__tabButton__17fxenc">TypeScript v2 函数</button></div><div><div class=""><pre><div class="ptcom-design__wrapper__12wpwnx" data-pagefind-weight="0.5"><span class="ptcom-design__clipboard__1l1gb20 ptcom-design__clipboard__12wpwnx"><span class="ptcom-design__confirmation__1l1gb20" data-pagefind-ignore="true">Copied!</span><svg aria-hidden="true" aria-label="clipboard" data-view-component="true" height="16" version="1.1" viewbox="0 0 16 16" width="16"><path d="M0 6.75C0 5.784.784 5 1.75 5h1.5a.75.75 0 010 1.5h-1.5a.25.25 0 00-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 00.25-.25v-1.5a.75.75 0 011.5 0v1.5A1.75 1.75 0 019.25 16h-7.5A1.75 1.75 0 010 14.25v-7.5z" fill="currentColor" fill-rule="evenodd"></path><path d="M5 1.75C5 .784 5.784 0 6.75 0h7.5C15.216 0 16 .784 16 1.75v7.5A1.75 1.75 0 0114.25 11h-7.5A1.75 1.75 0 015 9.25v-7.5zm1.75-.25a.25.25 0 00-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 00.25-.25v-7.5a.25.25 0 00-.25-.25h-7.5z" fill="currentColor" fill-rule="evenodd"></path></svg></span><div style="text-align:left;white-space:pre;word-spacing:normal;word-break:normal;word-wrap:normal;color:#c3cee3;background:#263238;font-family:'SF Mono', Menlo, Consolas, Monaco, Inconsolata, 'Fira Mono', 'Droid Sans Mono', 'Source Code Pro', monospace;font-size:14px;line-height:1.5em;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-hyphens:none;-moz-hyphens:none;-ms-hyphens:none;hyphens:none;overflow:auto;position:relative;margin:0;padding:0.75em"><code style="text-align:left;white-space:pre;word-spacing:normal;word-break:normal;word-wrap:normal;color:#c3cee3;background:#263238;font-family:'SF Mono', Menlo, Consolas, Monaco, Inconsolata, 'Fira Mono', 'Droid Sans Mono', 'Source Code Pro', monospace;font-size:14px;line-height:1.5em;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-hyphens:none;-moz-hyphens:none;-ms-hyphens:none;hyphens:none;float:left;padding-right:10px"><span class="react-syntax-highlighter-line-number">1
+</span><span class="react-syntax-highlighter-line-number">2
+</span><span class="react-syntax-highlighter-line-number">3
+</span><span class="react-syntax-highlighter-line-number">4
+</span><span class="react-syntax-highlighter-line-number">5
+</span><span class="react-syntax-highlighter-line-number">6
+</span><span class="react-syntax-highlighter-line-number">7
+</span><span class="react-syntax-highlighter-line-number">8
+</span><span class="react-syntax-highlighter-line-number">9
+</span><span class="react-syntax-highlighter-line-number">10
+</span><span class="react-syntax-highlighter-line-number">11
+</span><span class="react-syntax-highlighter-line-number">12
+</span><span class="react-syntax-highlighter-line-number">13
+</span><span class="react-syntax-highlighter-line-number">14
+</span><span class="react-syntax-highlighter-line-number">15
+</span><span class="react-syntax-highlighter-line-number">16
+</span><span class="react-syntax-highlighter-line-number">17
+</span><span class="react-syntax-highlighter-line-number">18
+</span><span class="react-syntax-highlighter-line-number">19
+</span><span class="react-syntax-highlighter-line-number">20
+</span><span class="react-syntax-highlighter-line-number">21
+</span><span class="react-syntax-highlighter-line-number">22
+</span><span class="react-syntax-highlighter-line-number">23
+</span><span class="react-syntax-highlighter-line-number">24
+</span><span class="react-syntax-highlighter-line-number">25
+</span><span class="react-syntax-highlighter-line-number">26
+</span><span class="react-syntax-highlighter-line-number">27
+</span><span class="react-syntax-highlighter-line-number">28
+</span><span class="react-syntax-highlighter-line-number">29
+</span><span class="react-syntax-highlighter-line-number">30
+</span><span class="react-syntax-highlighter-line-number">31
+</span><span class="react-syntax-highlighter-line-number">32
+</span><span class="react-syntax-highlighter-line-number">33
+</span><span class="react-syntax-highlighter-line-number">34
+</span><span class="react-syntax-highlighter-line-number">35
+</span><span class="react-syntax-highlighter-line-number">36
+</span><span class="react-syntax-highlighter-line-number">37
+</span><span class="react-syntax-highlighter-line-number">38
+</span><span class="react-syntax-highlighter-line-number">39
+</span><span class="react-syntax-highlighter-line-number">40
+</span><span class="react-syntax-highlighter-line-number">41
+</span><span class="react-syntax-highlighter-line-number">42
+</span><span class="react-syntax-highlighter-line-number">43
+</span><span class="react-syntax-highlighter-line-number">44
+</span><span class="react-syntax-highlighter-line-number">45
+</span><span class="react-syntax-highlighter-line-number">46
+</span><span class="react-syntax-highlighter-line-number">47
+</span><span class="react-syntax-highlighter-line-number">48
+</span><span class="react-syntax-highlighter-line-number">49
+</span><span class="react-syntax-highlighter-line-number">50
+</span><span class="react-syntax-highlighter-line-number">51
+</span><span class="react-syntax-highlighter-line-number">52
+</span></code><code class="language-python" style="white-space:pre;text-align:left;word-spacing:normal;word-break:normal;word-wrap:normal;color:#c3cee3;background:#263238;font-family:'SF Mono', Menlo, Consolas, Monaco, Inconsolata, 'Fira Mono', 'Droid Sans Mono', 'Source Code Pro', monospace;font-size:14px;line-height:1.5em;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-hyphens:none;-moz-hyphens:none;-ms-hyphens:none;hyphens:none">import base64
+from email import policy
+from email.message import EmailMessage
+
+import requests
+from external_systems.sources import OauthCredentials
+from functions.api import UserFacingError, function
+from functions.sources import get_source
+
+SOURCE_RID = "&lt;GMAIL_API_SOURCE_RID&gt;"
+MAILBOX = "&lt;YOUR_GMAIL_ADDRESS&gt;"
+BASE = "https://www.googleapis.com/gmail/v1/users/me"
+
+
+@function(sources=[SOURCE_RID])
+def gmail_send_to_self(confirm: bool = False) -&gt; str:
+    if not confirm:
+        raise UserFacingError("Set confirm=true to send a real message")
+    source = get_source(rid=SOURCE_RID)
+    credentials = source.get_session_credentials().get()
+    if not isinstance(credentials, OauthCredentials) or not credentials.access_token:
+        raise UserFacingError("Authorize the Gmail outbound application first")
+
+    with requests.Session() as session:
+        proxy = source.get_https_proxy_uri()
+        if proxy:
+            session.proxies.update({"http": proxy, "https": proxy})
+        session.headers.update({"Authorization": f"Bearer {credentials.access_token}"})
+        profile = session.get(BASE + "/profile", timeout=(10, 30), allow_redirects=False)
+        if profile.status_code != 200:
+            raise UserFacingError(f"Gmail profile failed with HTTP {profile.status_code}")
+        if profile.json().get("emailAddress", "").lower() != MAILBOX.lower():
+            raise UserFacingError("Authorized mailbox does not match MAILBOX")
+
+        message = EmailMessage(policy=policy.SMTP)
+        message["From"] = MAILBOX
+        message["To"] = MAILBOX
+        message["Subject"] = "Gmail API example"
+        message.set_content("Synthetic self-addressed message.\n", charset="utf-8")
+        raw = base64.urlsafe_b64encode(message.as_bytes()).decode("ascii").rstrip("=")
+        try:
+            response = session.post(
+                BASE + "/messages/send",
+                json={"raw": raw},
+                timeout=(10, 30),
+                allow_redirects=False,
+            )
+            if response.status_code != 200:
+                raise UserFacingError("Send not confirmed; inspect Sent mail before retrying")
+            return response.json()["id"]
+        except (requests.RequestException, ValueError, KeyError):
+            raise UserFacingError("Send outcome unknown; inspect Sent mail before retrying") from None</code></div></div></pre></div><div class="ptcom-design__isHidden__17fxenc"><pre><div class="ptcom-design__wrapper__12wpwnx" data-pagefind-weight="0.5"><span class="ptcom-design__clipboard__1l1gb20 ptcom-design__clipboard__12wpwnx"><span class="ptcom-design__confirmation__1l1gb20" data-pagefind-ignore="true">Copied!</span><svg aria-hidden="true" aria-label="clipboard" data-view-component="true" height="16" version="1.1" viewbox="0 0 16 16" width="16"><path d="M0 6.75C0 5.784.784 5 1.75 5h1.5a.75.75 0 010 1.5h-1.5a.25.25 0 00-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 00.25-.25v-1.5a.75.75 0 011.5 0v1.5A1.75 1.75 0 019.25 16h-7.5A1.75 1.75 0 010 14.25v-7.5z" fill="currentColor" fill-rule="evenodd"></path><path d="M5 1.75C5 .784 5.784 0 6.75 0h7.5C15.216 0 16 .784 16 1.75v7.5A1.75 1.75 0 0114.25 11h-7.5A1.75 1.75 0 015 9.25v-7.5zm1.75-.25a.25.25 0 00-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 00.25-.25v-7.5a.25.25 0 00-.25-.25h-7.5z" fill="currentColor" fill-rule="evenodd"></path></svg></span><div style="text-align:left;white-space:pre;word-spacing:normal;word-break:normal;word-wrap:normal;color:#c3cee3;background:#263238;font-family:'SF Mono', Menlo, Consolas, Monaco, Inconsolata, 'Fira Mono', 'Droid Sans Mono', 'Source Code Pro', monospace;font-size:14px;line-height:1.5em;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-hyphens:none;-moz-hyphens:none;-ms-hyphens:none;hyphens:none;overflow:auto;position:relative;margin:0;padding:0.75em"><code style="text-align:left;white-space:pre;word-spacing:normal;word-break:normal;word-wrap:normal;color:#c3cee3;background:#263238;font-family:'SF Mono', Menlo, Consolas, Monaco, Inconsolata, 'Fira Mono', 'Droid Sans Mono', 'Source Code Pro', monospace;font-size:14px;line-height:1.5em;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-hyphens:none;-moz-hyphens:none;-ms-hyphens:none;hyphens:none;float:left;padding-right:10px"><span class="react-syntax-highlighter-line-number">1
+</span><span class="react-syntax-highlighter-line-number">2
+</span><span class="react-syntax-highlighter-line-number">3
+</span><span class="react-syntax-highlighter-line-number">4
+</span><span class="react-syntax-highlighter-line-number">5
+</span><span class="react-syntax-highlighter-line-number">6
+</span><span class="react-syntax-highlighter-line-number">7
+</span><span class="react-syntax-highlighter-line-number">8
+</span><span class="react-syntax-highlighter-line-number">9
+</span><span class="react-syntax-highlighter-line-number">10
+</span><span class="react-syntax-highlighter-line-number">11
+</span><span class="react-syntax-highlighter-line-number">12
+</span><span class="react-syntax-highlighter-line-number">13
+</span><span class="react-syntax-highlighter-line-number">14
+</span><span class="react-syntax-highlighter-line-number">15
+</span><span class="react-syntax-highlighter-line-number">16
+</span><span class="react-syntax-highlighter-line-number">17
+</span><span class="react-syntax-highlighter-line-number">18
+</span><span class="react-syntax-highlighter-line-number">19
+</span><span class="react-syntax-highlighter-line-number">20
+</span><span class="react-syntax-highlighter-line-number">21
+</span><span class="react-syntax-highlighter-line-number">22
+</span><span class="react-syntax-highlighter-line-number">23
+</span><span class="react-syntax-highlighter-line-number">24
+</span><span class="react-syntax-highlighter-line-number">25
+</span><span class="react-syntax-highlighter-line-number">26
+</span><span class="react-syntax-highlighter-line-number">27
+</span><span class="react-syntax-highlighter-line-number">28
+</span><span class="react-syntax-highlighter-line-number">29
+</span><span class="react-syntax-highlighter-line-number">30
+</span><span class="react-syntax-highlighter-line-number">31
+</span><span class="react-syntax-highlighter-line-number">32
+</span><span class="react-syntax-highlighter-line-number">33
+</span><span class="react-syntax-highlighter-line-number">34
+</span><span class="react-syntax-highlighter-line-number">35
+</span><span class="react-syntax-highlighter-line-number">36
+</span><span class="react-syntax-highlighter-line-number">37
+</span><span class="react-syntax-highlighter-line-number">38
+</span><span class="react-syntax-highlighter-line-number">39
+</span><span class="react-syntax-highlighter-line-number">40
+</span><span class="react-syntax-highlighter-line-number">41
+</span><span class="react-syntax-highlighter-line-number">42
+</span><span class="react-syntax-highlighter-line-number">43
+</span><span class="react-syntax-highlighter-line-number">44
+</span><span class="react-syntax-highlighter-line-number">45
+</span><span class="react-syntax-highlighter-line-number">46
+</span><span class="react-syntax-highlighter-line-number">47
+</span><span class="react-syntax-highlighter-line-number">48
+</span><span class="react-syntax-highlighter-line-number">49
+</span><span class="react-syntax-highlighter-line-number">50
+</span><span class="react-syntax-highlighter-line-number">51
+</span><span class="react-syntax-highlighter-line-number">52
+</span></code><code class="language-typescript" style="white-space:pre;text-align:left;word-spacing:normal;word-break:normal;word-wrap:normal;color:#c3cee3;background:#263238;font-family:'SF Mono', Menlo, Consolas, Monaco, Inconsolata, 'Fira Mono', 'Droid Sans Mono', 'Source Code Pro', monospace;font-size:14px;line-height:1.5em;-moz-tab-size:4;-o-tab-size:4;tab-size:4;-webkit-hyphens:none;-moz-hyphens:none;-ms-hyphens:none;hyphens:none">import { UserFacingError } from "@osdk/functions";
+import { getFetch, getSource } from "@palantir/functions-sources";
+
+const SOURCE_RID = "&lt;GMAIL_API_SOURCE_RID&gt;";
+const MAILBOX = "&lt;YOUR_GMAIL_ADDRESS&gt;";
+const BASE = "https://www.googleapis.com/gmail/v1/users/me/";
+export const config = { sources: [SOURCE_RID] };
+
+export default async function gmailSendToSelf(confirm: boolean = false): Promise&lt;string&gt; {
+  if (!confirm) throw new UserFacingError("Set confirm=true to send a real message");
+  const source = await getSource({ rid: SOURCE_RID });
+  const credentials = await source.sessionCredentials?.get();
+  if (!credentials || credentials.type !== "oauth" || !credentials.accessToken) {
+    throw new UserFacingError("Authorize the Gmail outbound application first");
+  }
+  const sourceFetch = await getFetch(source);
+  const headers = { Authorization: `Bearer ${credentials.accessToken}` };
+  const controller = new AbortController();
+  const timer = setTimeout(() =&gt; controller.abort(), 30000);
+  try {
+    const profile = await sourceFetch(BASE + "profile?fields=emailAddress", {
+      headers, signal: controller.signal, redirect: "error",
+    });
+    if (profile.status !== 200) {
+      throw new UserFacingError(`Gmail profile failed with HTTP ${profile.status}`);
+    }
+    const identity = (await profile.json()) as { emailAddress: string };
+    if (identity.emailAddress.toLowerCase() !== MAILBOX.toLowerCase()) {
+      throw new UserFacingError("Authorized mailbox does not match MAILBOX");
+    }
+    const mime = [
+      `From: ${MAILBOX}`, `To: ${MAILBOX}`, "Subject: Gmail API example",
+      "MIME-Version: 1.0", "Content-Type: text/plain; charset=utf-8",
+      "Content-Transfer-Encoding: 8bit", "", "Synthetic self-addressed message.\r\n",
+    ].join("\r\n");
+    try {
+      const response = await sourceFetch(BASE + "messages/send", {
+        method: "POST", redirect: "error", signal: controller.signal,
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: JSON.stringify({ raw: Buffer.from(mime, "utf8").toString("base64url") }),
+      });
+      if (response.status !== 200) throw new Error("Send not confirmed");
+      const sent = (await response.json()) as { id?: string };
+      if (!sent.id) throw new Error("Send receipt missing");
+      return sent.id;
+    } catch {
+      throw new UserFacingError("Send outcome unknown; inspect Sent mail before retrying");
+    }
+  } finally {
+    clearTimeout(timer);
+  }
+}</code></div></div></pre></div></div></div>
 <!-- -->
 <h2 data-pagefind-weight="0.9" id="user-content-table-exports" level="2" node="[object Object]"><a aria-hidden="true" aria-label="Copy link to section" class="autolink-header" href="#table-exports" tabindex="-1"><svg class="autolink-img" fill="currentColor" height="25" viewbox="0 0 25 25" width="25" xmlns="http://www.w3.org/2000/svg"><path d="M20.368,10.29l-1.839,1.84a.75.75,0,1,1-1.061-1.06l1.84-1.841a3.214,3.214,0,0,0,0-4.539,3.286,3.286,0,0,0-4.538,0L11.411,8.05a2.3,2.3,0,0,0-.3.357,3.188,3.188,0,0,0,.3,4.183.75.75,0,1,1-1.061,1.06,4.664,4.664,0,0,1-.474-6.094,3.625,3.625,0,0,1,.474-.566l3.359-3.36a4.709,4.709,0,1,1,6.659,6.66Zm-7.779.06a.749.749,0,0,0,0,1.06,3.172,3.172,0,0,1,.749,3.353,3.068,3.068,0,0,1-.749,1.187L9.23,19.31a3.286,3.286,0,0,1-4.538,0,3.214,3.214,0,0,1,0-4.539l1.84-1.841a.75.75,0,1,0-1.061-1.06L3.632,13.71a4.709,4.709,0,1,0,6.659,6.66l3.359-3.36a4.546,4.546,0,0,0,1.105-1.756,4.712,4.712,0,0,0-1.105-4.9A.75.75,0,0,0,12.589,10.35Z"></path></svg></a>表导出</h2>
 <p>此连接器支持表导出。了解如何 <a href="/docs/foundry/data-connection/export-overview/#table-exports">设置表导出</a>.</p>
