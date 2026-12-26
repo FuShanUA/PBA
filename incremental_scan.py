@@ -18,6 +18,15 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ROOT)
 
 from scrapers.translate_parallel import translate_file
+from scrapers.website_taxonomy import should_exclude
+from tools.update_docs import EXCLUDED_PATHS as DOCS_EXCLUDED_PATHS
+
+# Paths written by the scrapers, translators and build.py. The push step stages
+# only these so untracked user work is never swept into an automated commit.
+GENERATED_PATHS = (
+    "data", "content", "articles",
+    "index.json", "page_data.json", "classified_articles.json",
+)
 
 
 def sync_translated_title(path, title, update_heading=False):
@@ -178,23 +187,16 @@ def scan_website(dry_run=False):
 
     # Parse URLs from sitemap
     urls = re.findall(r'<loc>(https://www\.palantir\.com/[^<]+)</loc>', sitemap)
-    # Filter out excluded prefixes
-    exclude = ['/blog', '/docs', '/sitemap', '/cookie', '/terms', '/privacy-and-security',
-               '/human-rights', '/modern-slavery', '/store', '/contact', '/jp', '/uk',
-               '/us-public-policy', '/responsible-business', '/news-details']
-    # Non-content pages to exclude
-    exclude_slugs = {'500', 'pagenotfound', 'search', 'new-homepage', 'homepage',
-                     'developers', 'aip-developers', 'defense-sdk', 'foundation',
-                     'veterans', 'usg-recruitment', 'sovereignaios',
-                     'sovereignaios-modelengine', 'protect-your-sovereignty',
-                     'security-forge', 'devcon4', 'devcon5', 'offerings'}
     new_urls = []
     for url in urls:
         path = urlparse(url).path
-        if any(path.startswith(ex) for ex in exclude):
+        # Shared with scrape_website.py so both scanners agree on what is a
+        # content page (nav pages, conversion pages, shareholder-letter
+        # selectors, localized variants).
+        if should_exclude(path):
             continue
         slug = path.strip('/').replace('/', '-')
-        if not slug or slug in existing_slugs or slug in exclude_slugs:
+        if not slug or slug in existing_slugs:
             continue
         new_urls.append((slug, url))
 
@@ -224,6 +226,13 @@ def scan_docs(dry_run=False):
     with open(docs_json_path) as f:
         docs_data = json.load(f)
     existing_slugs = {a['s'] for a in docs_data['articles']}
+    # The docs updater also records pages it tried but could not fetch
+    # (status "unavailable"). They have no content directory, so docs.json
+    # alone would report them as new on every dry run.
+    manifest_path = os.path.join(ROOT, 'data', 'docs_manifest.json')
+    if os.path.exists(manifest_path):
+        with open(manifest_path) as f:
+            existing_slugs |= set(json.load(f).get('entries', {}))
 
     # Fetch sitemap
     sitemap_url = 'https://www.palantir.com/docs/sitemap.xml'
@@ -246,6 +255,8 @@ def scan_docs(dry_run=False):
         if '/docs/zh/' not in path:
             continue
         en_path = path.replace('/docs/zh/', '/docs/')
+        if en_path in DOCS_EXCLUDED_PATHS:
+            continue
         en_url = f'https://www.palantir.com{en_path}'
         slug = en_path.strip('/').replace('docs/', '').replace('/', '-')
         if not slug or slug == 'docs' or slug in existing_slugs:
@@ -392,7 +403,12 @@ def main():
     if not args.dry_run and total_new > 0:
         if args.push:
             log('--- Pushing to GitHub ---')
-            subprocess.run(['git', 'add', '-A'], cwd=ROOT)
+            generated = [p for p in GENERATED_PATHS if os.path.exists(os.path.join(ROOT, p))]
+            subprocess.run(['git', 'add', '-A', '--', *generated], cwd=ROOT)
+            has_staged = subprocess.run(['git', 'diff', '--cached', '--quiet'], cwd=ROOT).returncode == 1
+            if not has_staged:
+                log('  Nothing staged; skipped commit and push')
+                return
             subprocess.run(['git', 'commit', '-m', f'Incremental update: {total_new} new articles ({len(new_blog)} blog, {len(new_website)} website, {len(new_docs)} docs)'], cwd=ROOT)
             result = subprocess.run(['git', 'push', 'origin', 'main'], cwd=ROOT, capture_output=True, text=True)
             if result.returncode == 0:
