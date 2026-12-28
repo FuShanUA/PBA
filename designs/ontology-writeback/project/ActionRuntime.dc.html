@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>执行拦截、沙箱与编排</title>
+<script src="./support.js"></script>
+<script src="/_blob/180c0b7e0d72c909af7cb9240fb81e71"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#DDE7E4}a:hover{color:#FFFFFF}
+</style>
+</helmet>
+<div style="min-height:100vh; box-sizing:border-box; background:#F2F4F2; color:#151A18; display:flex; flex-direction:column; font-family:'IBM Plex Sans','Noto Sans SC',system-ui,sans-serif">
+  <header style="box-sizing:border-box; width:100%; min-height:64px; padding:10px 20px; background:#151A18; color:#F2F4F2; display:flex; flex-wrap:wrap; align-items:center; gap:12px">
+    <div style="display:flex; align-items:center; gap:10px; min-height:44px">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#6FBFAF" stroke-width="2" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="18" cy="6" r="3"></circle><circle cx="12" cy="18" r="3"></circle><path d="M8.4 7.2 10.2 15.6"></path><path d="M15.6 7.2 13.8 15.6"></path></svg>
+      <span style="font-size:16px; font-weight:700">{{ui.brand}}</span>
+    </div>
+    <label style="display:flex; align-items:center; gap:8px; min-height:44px; font-size:12px; color:#B7C2BE">
+      <span>{{ui.top.scenarioLabel}}</span>
+      <select value="{{scenario}}" onChange="{{onScenarioChange}}" style="min-height:44px; box-sizing:border-box; border:1px solid #4E5754; border-radius:4px; background:#252B28; color:#F2F4F2; padding:0 10px; font:inherit">
+        <sc-for list="{{scenarioOptions}}" as="opt" hint-placeholder-count="4">
+          <option value="{{opt.id}}">{{opt.label}}</option>
+        </sc-for>
+      </select>
+    </label>
+    <div style="display:flex; align-items:center; gap:4px">
+      <button type="button" onClick="{{setZh}}" style="{{langZhStyle}}; min-height:44px; box-sizing:border-box; border:1px solid #4E5754; border-radius:4px; padding:0 10px; font:inherit; font-size:12px; cursor:pointer">中文</button>
+      <button type="button" onClick="{{setEn}}" style="{{langEnStyle}}; min-height:44px; box-sizing:border-box; border:1px solid #4E5754; border-radius:4px; padding:0 10px; font:inherit; font-size:12px; cursor:pointer">EN</button>
+    </div>
+    <nav style="display:flex; align-items:center; gap:6px; flex:1 1 200px; min-width:0; font-size:12px; color:#B7C2BE">
+      <a href="Main.dc.html" style="text-decoration:none; color:#DDE7E4">{{sc.meta.name}}</a>
+      <span>·</span>
+      <span style="color:#F2F4F2; font-weight:600">{{ui.runtime.crumb}}</span>
+    </nav>
+    <span style="min-height:44px; display:flex; align-items:center; padding:0 12px; border-radius:4px; background:#252B28; color:#DDE7E4; font-size:12px; font-family:'IBM Plex Mono',monospace">{{sc.meta.branch}} · {{sc.meta.version}}</span>
+    <a href="Writeback.dc.html" style="min-height:44px; box-sizing:border-box; border:1px solid #4E5754; border-radius:4px; background:#0E5C53; color:#FFFFFF; padding:0 14px; display:flex; align-items:center; gap:8px; font-size:13px; font-weight:600; text-decoration:none">
+      <span>{{ui.top.viewAudit}}</span>
+    </a>
+  </header>
+
+  <div style="box-sizing:border-box; width:100%; padding:16px; display:flex; flex-wrap:wrap; align-items:stretch; gap:16px">
+    <aside style="flex:0 1 224px; min-width:190px; background:#FFFFFF; border:1px solid #D9DED9; border-radius:6px; padding:12px; display:flex; flex-direction:column; gap:4px">
+      <p style="margin:2px 0 2px; padding:4px 8px; font-size:14px; font-weight:700; color:#151A18">{{ui.nav.groupWorkspace}}</p>
+      <a href="Main.dc.html" style="min-height:44px; box-sizing:border-box; display:flex; align-items:center; padding:0 10px 0 22px; border-radius:4px; color:#4E5754; text-decoration:none; font-size:13px">{{ui.nav.discover}}</a>
+      <p style="margin:12px 0 2px; padding:12px 8px 4px; border-top:1px solid #E6EAE6; font-size:14px; font-weight:700; color:#151A18">{{ui.nav.groupOntology}}</p>
+      <a href="ObjectTypes.dc.html" style="min-height:44px; box-sizing:border-box; display:flex; align-items:center; padding:0 10px 0 22px; border-radius:4px; color:#4E5754; text-decoration:none; font-size:13px">{{ui.nav.objectTypes}}</a>
+      <a href="LinkTypes.dc.html" style="min-height:44px; box-sizing:border-box; display:flex; align-items:center; padding:0 10px 0 22px; border-radius:4px; color:#4E5754; text-decoration:none; font-size:13px">{{ui.nav.linkTypes}}</a>
+      <a href="ActionType.dc.html" style="min-height:44px; box-sizing:border-box; display:flex; align-items:center; padding:0 10px 0 22px; border-radius:4px; color:#4E5754; text-decoration:none; font-size:13px">{{ui.nav.actionTypes}}</a>
+      <a href="FunctionsRules.dc.html" style="min-height:44px; box-sizing:border-box; display:flex; align-items:center; padding:0 10px 0 22px; border-radius:4px; color:#4E5754; text-decoration:none; font-size:13px">{{ui.nav.functionsRules}}</a>
+      <p style="margin:12px 0 2px; padding:12px 8px 4px; border-top:1px solid #E6EAE6; font-size:14px; font-weight:700; color:#151A18">{{ui.nav.groupOperations}}</p>
+      <a href="ActionRuntime.dc.html" style="min-height:44px; box-sizing:border-box; display:flex; align-items:center; padding:0 10px 0 22px; border-radius:4px; background:#E4EFEC; color:#0E5C53; text-decoration:none; font-size:13px; font-weight:600">{{ui.nav.actionRuntime}}</a>
+      <a href="Writeback.dc.html" style="min-height:44px; box-sizing:border-box; display:flex; align-items:center; padding:0 10px 0 22px; border-radius:4px; color:#4E5754; text-decoration:none; font-size:13px">{{ui.nav.writeback}}</a>
+      <p style="margin:12px 0 2px; padding:12px 8px 4px; border-top:1px solid #E6EAE6; font-size:14px; font-weight:700; color:#151A18">{{ui.nav.groupGovernance}}</p>
+      <a href="Proposals.dc.html" style="min-height:44px; box-sizing:border-box; display:flex; align-items:center; padding:0 10px 0 22px; border-radius:4px; color:#4E5754; text-decoration:none; font-size:13px">{{ui.nav.proposals}}</a>
+      <a href="Governance.dc.html" style="min-height:44px; box-sizing:border-box; display:flex; align-items:center; padding:0 10px 0 22px; border-radius:4px; color:#4E5754; text-decoration:none; font-size:13px">{{ui.nav.governance}}</a>
+    </aside>
+
+    <main style="flex:999 1 560px; min-width:0; display:flex; flex-direction:column; gap:16px">
+      <section style="box-sizing:border-box; background:#FFFFFF; border:1px solid #D9DED9; border-radius:6px; padding:18px 20px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:16px">
+        <div style="flex:1 1 420px; min-width:0">
+          <p style="margin:0; font-size:11px; color:#55605C">{{ui.runtime.eyebrow}} · {{sc.meta.name}}</p>
+          <h1 style="margin:6px 0 0; font-size:26px; line-height:1.25; color:#151A18">{{ui.runtime.title}}</h1>
+          <p style="margin:8px 0 0; font-size:13px; color:#4E5754">{{ui.runtime.subtitle}}</p>
+        </div>
+        <div style="display:flex; flex-wrap:wrap; gap:8px">
+          <sc-for list="{{tabs}}" as="tab" hint-placeholder-count="3">
+            <button type="button" onClick="{{tab.select}}" style="{{tab.style}}; min-height:44px; box-sizing:border-box; border-radius:4px; border:1px solid #C3CAC4; padding:0 14px; font:inherit; font-size:13px; cursor:pointer">{{tab.label}}</button>
+          </sc-for>
+        </div>
+      </section>
+
+      <sc-if value="{{showExec}}" hint-placeholder-val="{{true}}">
+        <section style="box-sizing:border-box; background:#FFFFFF; border:1px solid #D9DED9; border-radius:6px; padding:18px 20px; display:flex; flex-direction:column; gap:14px">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:10px">
+            <h2 style="margin:0; font-size:18px; color:#151A18">{{ui.runtime.pipeTitle}}</h2>
+            <span style="padding:4px 10px; border-radius:4px; background:#E4EFEC; color:#0E5C53; font-size:12px; font-weight:600">{{ui.runtime.pipeBadge}}</span>
+          </div>
+          <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr)); gap:10px">
+            <sc-for list="{{sc.runtime.pipeline}}" as="st" hint-placeholder-count="7">
+              <article style="box-sizing:border-box; border:1px solid #D9DED9; border-radius:6px; padding:12px; background:#F2F4F2; display:flex; flex-direction:column; gap:6px">
+                <span style="font-size:12px; font-weight:700; color:#151A18">{{st.step}}</span>
+                <span style="font-size:11px; font-weight:600; color:#0E5C53">{{st.state}}</span>
+                <p style="margin:0; font-size:11px; color:#4E5754">{{st.detail}}</p>
+              </article>
+            </sc-for>
+          </div>
+        </section>
+
+        <section style="display:flex; flex-wrap:wrap; gap:16px; align-items:stretch">
+          <div style="flex:2 1 480px; min-width:300px; background:#FFFFFF; border:1px solid #D9DED9; border-radius:6px; padding:18px 20px; display:flex; flex-direction:column; gap:14px">
+            <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px">
+              <h2 style="margin:0; font-size:18px; color:#151A18">{{ui.runtime.blkTitle}}</h2>
+              <span style="padding:4px 10px; border-radius:4px; background:#F8E9E6; color:#993327; font-size:12px; font-weight:700">{{ui.runtime.blkBadge}}</span>
+            </div>
+            <div style="display:flex; flex-wrap:wrap; gap:8px">
+              <sc-for list="{{caseButtons}}" as="cb" hint-placeholder-count="3">
+                <button type="button" onClick="{{cb.select}}" style="{{cb.style}}; min-height:44px; box-sizing:border-box; border:1px solid #C3CAC4; border-radius:4px; padding:0 12px; font:inherit; font-size:12px; cursor:pointer">{{cb.kind}}</button>
+              </sc-for>
+            </div>
+            <article style="box-sizing:border-box; border:1px solid #D9DED9; border-radius:6px; padding:16px; background:#F8E9E6; display:flex; flex-direction:column; gap:10px">
+              <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px">
+                <span style="font-size:15px; font-weight:700; color:#993327">{{activeCase.kind}}</span>
+                <span style="padding:3px 8px; border-radius:4px; background:#FFFFFF; color:#993327; font-size:11px; font-weight:700">{{activeCase.badge}}</span>
+              </div>
+              <p style="margin:0; font-size:12px; color:#151A18">{{ui.runtime.blkActor}}: <strong>{{activeCase.actor}}</strong> · {{ui.runtime.blkAction}}: <span style="font-family:'IBM Plex Mono',monospace">{{activeCase.actionName}}</span> · {{ui.runtime.blkTarget}}: <span style="font-family:'IBM Plex Mono',monospace">{{activeCase.objectRef}}</span></p>
+              <p style="margin:0; font-size:13px; color:#151A18">{{activeCase.reason}}</p>
+              <p style="margin:0; font-size:12px; font-family:'IBM Plex Mono',monospace; color:#993327">{{ui.runtime.blkHit}}: {{activeCase.triggeredCriterion}}</p>
+              <div style="background:#FFFFFF; border:1px solid #D9DED9; border-radius:4px; padding:10px; display:flex; flex-direction:column; gap:4px">
+                <p style="margin:0; font-size:11px; font-weight:700; color:#55605C">{{ui.runtime.blkEvTitle}}</p>
+                <sc-for list="{{activeCase.evidence}}" as="ev" hint-placeholder-count="3">
+                  <p style="margin:0; font-size:12px; color:#4E5754">• {{ev}}</p>
+                </sc-for>
+              </div>
+              <p style="margin:0; font-size:12px; color:#151A18; font-weight:600">{{ui.runtime.blkOutPrefix}}: {{activeCase.fallbackOutput}}</p>
+            </article>
+          </div>
+
+          <div style="flex:1 1 320px; min-width:280px; background:#FFFFFF; border:1px solid #D9DED9; border-radius:6px; padding:18px 20px; display:flex; flex-direction:column; gap:12px">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px">
+              <h2 style="margin:0; font-size:16px; color:#151A18">{{ui.runtime.aprTitle}}</h2>
+              <span style="padding:4px 8px; border-radius:4px; background:{{approvalBg}}; color:{{approvalFg}}; font-size:11px; font-weight:600">{{approvalStatus}}</span>
+            </div>
+            <p style="margin:0; font-size:11px; font-family:'IBM Plex Mono',monospace; color:#55605C">{{sc.runtime.approvalCard.requestId}} · {{sc.runtime.approvalCard.submittedAt}}</p>
+            <p style="margin:0; font-size:13px; font-weight:600; color:#151A18">{{sc.runtime.approvalCard.actionName}}</p>
+            <p style="margin:0; font-size:12px; color:#4E5754">{{ui.runtime.aprSubmitter}}: {{sc.runtime.approvalCard.submitter}}</p>
+            <p style="margin:0; font-size:12px; color:#0E5C53; font-weight:600">{{ui.runtime.aprReviewer}}: {{sc.runtime.approvalCard.reviewer}}</p>
+            <div style="background:#F2F4F2; border:1px solid #D9DED9; border-radius:4px; padding:10px; font-size:12px; color:#151A18">
+              <p style="margin:0">{{sc.runtime.approvalCard.payloadSummary}}</p>
+              <p style="margin:6px 0 0; color:#4E5754">{{sc.runtime.approvalCard.diffSummary}}</p>
+            </div>
+            <p style="margin:0; font-size:11px; color:#55605C">{{ui.runtime.aprRule}}</p>
+            <div style="display:flex; gap:8px; margin-top:auto">
+              <button type="button" onClick="{{approveReq}}" style="flex:1; min-height:44px; box-sizing:border-box; border:1px solid #0A4A43; border-radius:4px; background:{{accent}}; color:#FFFFFF; font:inherit; font-size:13px; font-weight:600; cursor:pointer">{{ui.runtime.aprApprove}}</button>
+              <button type="button" onClick="{{rejectReq}}" style="flex:1; min-height:44px; box-sizing:border-box; border:1px solid #C3CAC4; border-radius:4px; background:#FFFFFF; color:#993327; font:inherit; font-size:13px; font-weight:600; cursor:pointer">{{ui.runtime.aprReject}}</button>
+            </div>
+          </div>
+        </section>
+      </sc-if>
+
+      <sc-if value="{{showScenarios}}" hint-placeholder-val="{{false}}">
+        <section style="box-sizing:border-box; background:#FFFFFF; border:1px solid #D9DED9; border-radius:6px; padding:18px 20px; display:flex; flex-direction:column; gap:14px">
+          <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px">
+            <div style="flex:1 1 380px">
+              <h2 style="margin:0; font-size:18px; color:#151A18">{{ui.runtime.scTitle}}</h2>
+              <p style="margin:4px 0 0; font-size:12px; color:#4E5754">{{ui.runtime.scDesc}}</p>
+            </div>
+            <button type="button" onClick="{{applyScenario}}" style="min-height:44px; box-sizing:border-box; border:1px solid #0A4A43; border-radius:4px; background:{{accent}}; color:#FFFFFF; padding:0 14px; font:inherit; font-size:13px; font-weight:600; cursor:pointer">{{applyLabel}}</button>
+          </div>
+          <div style="overflow-x:auto">
+            <table style="width:100%; border-collapse:collapse; font-size:12px; min-width:780px">
+              <thead>
+                <tr style="background:#F2F4F2; color:#4E5754; text-align:left">
+                  <th style="padding:10px; font-size:11px; font-weight:700">{{ui.runtime.thScName}}</th>
+                  <th style="padding:10px; font-size:11px; font-weight:700">{{ui.runtime.thScKind}}</th>
+                  <th style="padding:10px; font-size:11px; font-weight:700">{{ui.runtime.thScAuthor}}</th>
+                  <th style="padding:10px; font-size:11px; font-weight:700">{{ui.runtime.thScA}}</th>
+                  <th style="padding:10px; font-size:11px; font-weight:700">{{ui.runtime.thScB}}</th>
+                  <th style="padding:10px; font-size:11px; font-weight:700">{{ui.runtime.thScStatus}}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <sc-for list="{{sc.runtime.scenarios}}" as="sn" hint-placeholder-count="3">
+                  <tr style="border-top:1px solid #D9DED9">
+                    <td style="padding:10px; font-weight:600; color:#151A18">{{sn.name}}</td>
+                    <td style="padding:10px; color:#4E5754">{{sn.kind}} · {{sn.ttl}} · {{sn.rebaseAt}}</td>
+                    <td style="padding:10px; color:#151A18">{{sn.author}}</td>
+                    <td style="padding:10px; color:#0E5C53; font-weight:600">{{sn.kpiA}}</td>
+                    <td style="padding:10px; color:#2C5580; font-weight:600">{{sn.kpiB}}</td>
+                    <td style="padding:10px; color:#4E5754">{{sn.stagedEdits}} · {{sn.status}}</td>
+                  </tr>
+                </sc-for>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </sc-if>
+
+      <sc-if value="{{showAutomate}}" hint-placeholder-val="{{false}}">
+        <section style="box-sizing:border-box; background:#FFFFFF; border:1px solid #D9DED9; border-radius:6px; padding:18px 20px; display:flex; flex-direction:column; gap:14px">
+          <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px">
+            <h2 style="margin:0; font-size:18px; color:#151A18">{{ui.runtime.auTitle}}</h2>
+            <span style="font-size:12px; color:#55605C">{{ui.runtime.auSubtitle}}</span>
+          </div>
+          <div style="overflow-x:auto">
+            <table style="width:100%; border-collapse:collapse; font-size:12px; min-width:780px">
+              <thead>
+                <tr style="background:#F2F4F2; color:#4E5754; text-align:left">
+                  <th style="padding:10px; font-size:11px; font-weight:700">{{ui.runtime.thAuName}}</th>
+                  <th style="padding:10px; font-size:11px; font-weight:700">{{ui.runtime.thAuTrigger}}</th>
+                  <th style="padding:10px; font-size:11px; font-weight:700">{{ui.runtime.thAuCond}}</th>
+                  <th style="padding:10px; font-size:11px; font-weight:700">{{ui.runtime.thAuAction}}</th>
+                  <th style="padding:10px; font-size:11px; font-weight:700">{{ui.runtime.thAuBound}}</th>
+                  <th style="padding:10px; font-size:11px; font-weight:700">{{ui.runtime.thAuStat}}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <sc-for list="{{sc.runtime.automations}}" as="au" hint-placeholder-count="3">
+                  <tr style="border-top:1px solid #D9DED9">
+                    <td style="padding:10px; font-weight:600; color:#151A18">{{au.name}}</td>
+                    <td style="padding:10px; color:#2C5580; font-weight:600">{{au.triggerType}}</td>
+                    <td style="padding:10px; font-family:'IBM Plex Mono',monospace; color:#4E5754">{{au.condition}}</td>
+                    <td style="padding:10px; font-family:'IBM Plex Mono',monospace; color:#151A18">{{au.actionName}}</td>
+                    <td style="padding:10px; color:#9A6413">{{au.boundary}}</td>
+                    <td style="padding:10px; color:#0E5C53; font-weight:600">{{au.successRate}} · {{au.p95}}</td>
+                  </tr>
+                </sc-for>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </sc-if>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"scenario":{"editor":"enum","default":"grid","options":["grid","water","auto","aero"]},"lang":{"editor":"enum","default":"zh","options":["zh","en"]},"accent":{"editor":"color","default":"#0E5C53","options":["#0E5C53","#2C5580","#9A6413"]},"$preview":{"width":1440,"height":1400}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    var savedSc = props.scenario || "grid";
+    var savedLang = props.lang || "zh";
+    try {
+      var vs = localStorage.getItem("om_global_scenario");
+      if (vs && OM_SCENARIOS && OM_SCENARIOS.data[vs]) savedSc = vs;
+      var vl = localStorage.getItem("om_global_lang");
+      if (vl === "zh" || vl === "en") savedLang = vl;
+    } catch (e) {}
+    this.state = { scenario: savedSc, lang: savedLang, tab: "exec", caseIdx: 0, approvalDecision: "pending", scenarioApplied: false };
+    this._onStorage = (ev) => {
+      if (!ev) return;
+      if (ev.key === "om_global_scenario" && ev.newValue && OM_SCENARIOS.data[ev.newValue]) {
+        this.setState({ scenario: ev.newValue, caseIdx: 0, approvalDecision: "pending", scenarioApplied: false });
+      }
+      if (ev.key === "om_global_lang" && (ev.newValue === "zh" || ev.newValue === "en")) {
+        this.setState({ lang: ev.newValue });
+      }
+    };
+  }
+  componentDidMount() { window.addEventListener("storage", this._onStorage); }
+  componentDidUpdate(prevProps) {
+    if (this.props.scenario && this.props.scenario !== prevProps.scenario && OM_SCENARIOS.data[this.props.scenario]) {
+      try { localStorage.setItem("om_global_scenario", this.props.scenario); } catch (e) {}
+      this.setState({ scenario: this.props.scenario, caseIdx: 0, approvalDecision: "pending", scenarioApplied: false });
+    }
+    if (this.props.lang && this.props.lang !== prevProps.lang && (this.props.lang === "zh" || this.props.lang === "en")) {
+      try { localStorage.setItem("om_global_lang", this.props.lang); } catch (e) {}
+      this.setState({ lang: this.props.lang });
+    }
+  }
+  componentWillUnmount() { window.removeEventListener("storage", this._onStorage); }
+  renderVals() {
+    var ctx = OM_GET(this.state.scenario, this.state.lang);
+    var ui = ctx.ui;
+    var sc = ctx.sc;
+    var cases = sc.runtime.blockedCases;
+    var cIdx = this.state.caseIdx < cases.length ? this.state.caseIdx : 0;
+    var activeCase = cases[cIdx];
+    var caseButtons = cases.map((c, i) => ({
+      kind: c.kind,
+      style: i === cIdx ? "background:#F8E9E6; color:#993327; font-weight:600; border-color:#993327" : "background:#FFFFFF; color:#4E5754",
+      select: () => this.setState({ caseIdx: i })
+    }));
+    var tabDefs = [
+      { id: "exec", label: ui.runtime.tabExec },
+      { id: "scenarios", label: ui.runtime.tabScenarios },
+      { id: "automate", label: ui.runtime.tabAutomate }
+    ];
+    var tabs = tabDefs.map((t) => ({
+      label: t.label,
+      style: this.state.tab === t.id ? "background:#E4EFEC; color:#0E5C53; font-weight:600; border-color:#0E5C53" : "background:#FFFFFF; color:#4E5754",
+      select: () => this.setState({ tab: t.id })
+    }));
+    var dec = this.state.approvalDecision;
+    return {
+      scenario: ctx.scKey,
+      scenarioOptions: ctx.scenarioOptions,
+      ui: ui,
+      sc: sc,
+      accent: this.props.accent || "#0E5C53",
+      tabs: tabs,
+      caseButtons: caseButtons,
+      activeCase: activeCase,
+      showExec: this.state.tab === "exec",
+      showScenarios: this.state.tab === "scenarios",
+      showAutomate: this.state.tab === "automate",
+      approvalStatus: dec === "approved" ? ui.runtime.aprDoneApproved : (dec === "rejected" ? ui.runtime.aprDoneRejected : sc.runtime.approvalCard.status),
+      approvalBg: dec === "approved" ? "#E4EFEC" : (dec === "rejected" ? "#F8E9E6" : "#FBF0DC"),
+      approvalFg: dec === "approved" ? "#0E5C53" : (dec === "rejected" ? "#993327" : "#9A6413"),
+      approveReq: () => this.setState({ approvalDecision: "approved" }),
+      rejectReq: () => this.setState({ approvalDecision: "rejected" }),
+      applyLabel: this.state.scenarioApplied ? ui.runtime.scApplied : ui.runtime.scApply,
+      applyScenario: () => this.setState({ scenarioApplied: true }),
+      langZhStyle: ctx.lang === "zh" ? "background:#0E5C53; color:#FFFFFF; font-weight:700" : "background:#252B28; color:#B7C2BE",
+      langEnStyle: ctx.lang === "en" ? "background:#0E5C53; color:#FFFFFF; font-weight:700" : "background:#252B28; color:#B7C2BE",
+      setZh: () => { try { localStorage.setItem("om_global_lang", "zh"); } catch (e) {} this.setState({ lang: "zh" }); },
+      setEn: () => { try { localStorage.setItem("om_global_lang", "en"); } catch (e) {} this.setState({ lang: "en" }); },
+      onScenarioChange: (e) => {
+        var next = e && e.target ? e.target.value : e;
+        if (!OM_SCENARIOS.data[next]) return;
+        try { localStorage.setItem("om_global_scenario", next); } catch (err) {}
+        this.setState({ scenario: next, caseIdx: 0, approvalDecision: "pending", scenarioApplied: false });
+      }
+    };
+  }
+}
+</script>
+</body>
+</html>

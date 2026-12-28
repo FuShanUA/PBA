@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width,initial-scale=1" name="viewport"/>
+<title>专利全文</title>
+<style>
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;max-width:820px;margin:0 auto;padding:32px 20px;line-height:1.75;color:#242424}
+h1{font-size:1.45em;line-height:1.4;margin-bottom:4px}
+.meta{color:#6b7280;font-size:0.88em;margin-bottom:20px}
+.toolbar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:24px}
+.toolbar a{display:inline-block;padding:6px 12px;border:1px solid #d1d5db;border-radius:6px;text-decoration:none;color:#111827;font-size:0.85em}
+.toolbar a:hover{background:#f3f4f6}
+h2{font-size:1.05em;margin:28px 0 10px;padding-bottom:6px;border-bottom:1px solid #e5e7eb}
+.doc p{margin:0 0 10px;text-align:justify}
+.doc .claim{margin:0 0 12px;padding-left:8px;border-left:2px solid #e5e7eb}
+.doc .claim-num{font-weight:600;color:#374151}
+.empty{padding:60px 20px;text-align:center;color:#6b7280}
+</style>
+</head>
+<body>
+<div id="app"><div class="empty">加载中...</div></div>
+<script>
+(function(){
+var params=new URLSearchParams(window.location.search);
+var slug=(params.get("slug")||"").toLowerCase();
+var app=document.getElementById("app");
+if(!slug){app.innerHTML="<div class='empty'>缺少专利标识</div>";return}
+Promise.all([
+fetch("../../data/patents.json").then(function(r){return r.json()}),
+fetch("fulltext/"+encodeURIComponent(slug)+".txt").then(function(r){if(!r.ok)throw new Error("not found");return r.text()})
+]).then(function(results){
+var records=results[0],text=results[1];
+var rec=null;
+for(var i=0;i<records.length;i++){if(records[i].s===slug){rec=records[i];break}}
+if(!rec){app.innerHTML="<div class='empty'>未找到该专利</div>";return}
+var title=rec.tt||rec.t||"";
+var html="<h1>"+esc(title)+"</h1>";
+html+="<div class='meta'>"+esc(rec.pn)+" · 公开日 "+esc(rec.d||"-")+"</div>";
+html+="<div class='toolbar'>";
+html+="<a href='page.html?slug="+encodeURIComponent(slug)+"'>返回详情</a>";
+html+="<a href='"+esc(rec.u)+"' target='_blank'>Google Patents 原始页面</a>";
+if(rec.du)html+="<a href='"+esc(rec.du)+"' target='_blank'>下载 PDF</a>";
+html+="</div>";
+html+="<div class='doc'>"+render(text)+"</div>";
+app.innerHTML=html;
+document.title=title;
+}).catch(function(){app.innerHTML="<div class='empty'>全文加载失败</div>"});
+
+function render(text){
+var parts=text.split(/\n\n(?=说明书\n|权利要求\n)/);
+var out="";
+for(var i=0;i<parts.length;i++){
+var part=parts[i];
+var m=part.match(/^(说明书|权利要求)\n\n([\s\S]*)$/);
+if(!m){out+="<p>"+esc(part)+"</p>";continue}
+out+="<h2>"+m[1]+"</h2>";
+var body=m[2];
+var paragraphs=body.split(/\n\n+/);
+for(var j=0;j<paragraphs.length;j++){
+var p=paragraphs[j].trim();
+if(!p)continue;
+var cm=p.match(/^(\d+)\.\s+([\s\S]*)$/);
+if(m[1]==="权利要求"&&cm){
+out+="<div class='claim'><span class='claim-num'>"+cm[1]+". </span>"+esc(cm[2]).replace(/\n/g,"<br>")+"</div>";
+}else{
+out+="<p>"+esc(p).replace(/\n/g,"<br>")+"</p>";
+}
+}
+}
+return out;
+}
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]})}
+})();
+</script>
+</body>
+</html>

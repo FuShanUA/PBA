@@ -15,8 +15,10 @@ from urllib.parse import urlparse
 ROOT = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(ROOT, "scrapers"))
 
-SOURCES = ["blog", "website", "docs"]
+SOURCES = ["blog", "website", "docs", "patent", "contract", "video"]
 SEARCH_DB = os.path.join(ROOT, "data", "search.sqlite")
+SECTION_FILES = {"patent": "patents.json", "contract": "contracts.json", "video": "videos.json"}
+SECTION_STATUS = os.path.join(ROOT, "data", "section_status.json")
 
 # Auto-filter patterns for website articles
 import re as _re
@@ -77,10 +79,41 @@ def _source_file(source):
     return os.path.join(ROOT, "data", "sources", f"{source}.json")
 
 
+def _section_status_store():
+    try:
+        with open(SECTION_STATUS, encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _save_section_scan(source):
+    store = _section_status_store()
+    store[source] = {"last_scan": datetime.now(timezone.utc).isoformat()}
+    tmp = SECTION_STATUS + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(store, f, ensure_ascii=False, indent=2)
+    os.replace(tmp, SECTION_STATUS)
+
+
 def source_status():
     """Return current counts + last-scan for each supported source."""
     out = {}
+    section_scans = _section_status_store()
     for src in SOURCES:
+        if src in SECTION_FILES:
+            path = os.path.join(ROOT, "data", SECTION_FILES[src])
+            info = {"count": 0,
+                    "last_scan": section_scans.get(src, {}).get("last_scan", "")}
+            if os.path.exists(path):
+                try:
+                    with open(path, encoding="utf-8") as f:
+                        info["count"] = len(json.load(f))
+                except Exception:
+                    pass
+            out[src] = info
+            continue
         path = _source_file(src)
         info = {"count": 0, "last_scan": ""}
         if os.path.exists(path):
@@ -401,6 +434,108 @@ def scan_docs(progress=None, translate=True):
     }
 
 
+def scan_video(progress=None):
+    """Rebuild data/videos.json from the local podcast/interview library."""
+    if progress is None:
+        progress = lambda msg: None
+    progress({"phase": "video:scan", "msg": f"[{_ts()}] 扫描本地视频库..."})
+    videos_path = os.path.join(ROOT, "data", "videos.json")
+    old = {}
+    if os.path.exists(videos_path):
+        try:
+            with open(videos_path, encoding="utf-8") as f:
+                old = {item.get("s"): item for item in json.load(f)}
+        except Exception:
+            old = {}
+    python = _find_python()
+    try:
+        result = subprocess.run(
+            [python, os.path.join(ROOT, "tools", "build_videos.py"), "--enrich", "--fetch-dates"],
+            cwd=ROOT, capture_output=True, text=True, timeout=1800,
+        )
+    except Exception as e:
+        progress({"phase": "video:error", "msg": f"[{_ts()}] 视频库扫描失败: {e}"})
+        return {"new": 0, "error": str(e)}
+    if result.returncode != 0:
+        message = (result.stderr or result.stdout or "").strip()[-300:]
+        progress({"phase": "video:error", "msg": f"[{_ts()}] 视频库扫描失败: {message}"})
+        return {"new": 0, "error": message}
+    for line in result.stdout.strip().splitlines():
+        if line.strip():
+            progress({"phase": "video:scan", "msg": f"[{_ts()}] {line.strip()}"})
+    try:
+        recategorize = subprocess.run(
+            [python, os.path.join(ROOT, "tools", "recategorize_videos.py")],
+            cwd=ROOT, capture_output=True, text=True, timeout=600,
+        )
+        if recategorize.returncode != 0:
+            message = (recategorize.stderr or recategorize.stdout or "").strip()[-300:]
+            progress({"phase": "video:categorize", "msg": f"[{_ts()}] 分类重建未完成: {message}"})
+        else:
+            progress({"phase": "video:categorize", "msg": f"[{_ts()}] 分类重建完成"})
+    except Exception as e:
+        progress({"phase": "video:categorize", "msg": f"[{_ts()}] 分类重建失败: {e}"})
+    try:
+        translate = subprocess.run(
+            [python, os.path.join(ROOT, "tools", "translate_videos.py")],
+            cwd=ROOT, capture_output=True, text=True, timeout=1800,
+        )
+        if translate.returncode != 0:
+            message = (translate.stderr or translate.stdout or "").strip()[-300:]
+            progress({"phase": "video:translate", "msg": f"[{_ts()}] 标题/简介翻译未完成: {message}"})
+        else:
+            progress({"phase": "video:translate", "msg": f"[{_ts()}] 标题/简介翻译完成"})
+    except Exception as e:
+        progress({"phase": "video:translate", "msg": f"[{_ts()}] 标题/简介翻译失败: {e}"})
+    try:
+        with open(videos_path, encoding="utf-8") as f:
+            records = json.load(f)
+    except Exception:
+        records = []
+    new = [item for item in records if item.get("s") not in old]
+    changed = sum(
+        1 for item in records
+        if item.get("s") in old and any(
+            old[item["s"]].get(key) != item.get(key)
+            for key in ("t", "d", "ds", "kind", "th")
+        )
+    )
+    _save_section_scan("video")
+    progress({"phase": "video:done",
+              "msg": f"[{_ts()}] 视频更新完成：新增 {len(new)} 个，变更 {changed} 个"})
+    return {"new": len(new), "changed": changed, "total": len(records)}
+
+
+def scan_patent(progress=None, do_translate=True):
+    """Add new Palantir US publications from Google Patents."""
+    if progress is None:
+        progress = lambda msg: None
+    progress({"phase": "patent:start", "msg": f"[{_ts()}] 开始更新专利..."})
+    try:
+        from tools import update_patents
+        summary = update_patents.update(progress=progress, do_translate=do_translate)
+    except Exception as e:
+        progress({"phase": "patent:error", "msg": f"[{_ts()}] 专利更新失败: {e}"})
+        return {"new": 0, "error": str(e)}
+    _save_section_scan("patent")
+    return summary
+
+
+def scan_contract(progress=None, do_translate=True):
+    """Merge new contract records from X, USAspending, IR, DoD and SEC."""
+    if progress is None:
+        progress = lambda msg: None
+    progress({"phase": "contract:start", "msg": f"[{_ts()}] 开始更新合同..."})
+    try:
+        from tools import update_contracts
+        summary = update_contracts.update(progress=progress, do_translate=do_translate)
+    except Exception as e:
+        progress({"phase": "contract:error", "msg": f"[{_ts()}] 合同更新失败: {e}"})
+        return {"new": 0, "error": str(e)}
+    _save_section_scan("contract")
+    return summary
+
+
 def _postprocess_website(progress=None):
     """After scraping, apply filters and mark new articles as pending.
 
@@ -678,11 +813,19 @@ def run_update(sources, progress=None, do_translate=True):
             summary["website"] = scan_website(progress)
         elif src == "docs":
             summary["docs"] = scan_docs(progress, translate=do_translate)
+        elif src == "patent":
+            summary["patent"] = scan_patent(progress, do_translate=do_translate)
+        elif src == "contract":
+            summary["contract"] = scan_contract(progress, do_translate=do_translate)
+        elif src == "video":
+            summary["video"] = scan_video(progress)
 
     if do_translate:
         # Docs are translated inside scan_docs so the updater and translator
-        # share one manifest and cannot process the same slugs twice.
-        non_docs_sources = [src for src in sources if src != "docs"]
+        # share one manifest and cannot process the same slugs twice. The
+        # patent/contract sections translate inside their own scan steps.
+        non_docs_sources = [src for src in sources
+                            if src not in ("docs", "patent", "contract", "video")]
         if non_docs_sources:
             translate(progress, non_docs_sources)
 

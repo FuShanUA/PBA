@@ -22,10 +22,12 @@ import re
 import sqlite3
 import sys
 import time
+import urllib.request
 from datetime import datetime, timezone
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(ROOT, "data", "search.sqlite")
+SEMANTIC_DB = os.path.join(ROOT, "data", "semantic.sqlite")
 INDEX_JSON = os.path.join(ROOT, "data", "index.json")
 
 # Characters that carry no word boundaries of their own.
@@ -248,10 +250,49 @@ def desired_documents(source_filter=None):
                 "alt_title": article.get("t") or "",
                 "description": description,
             }
+    # Patents, contracts and videos are stored as JSON records rendered by a
+    # single template, so there is no per-record HTML file to extract. Index
+    # the title and abstract directly and track the JSON file's mtime instead.
+    for source, filename in (("patent", "patents.json"),
+                             ("contract", "contracts.json"),
+                             ("video", "videos.json")):
+        if source_filter and source != source_filter:
+            continue
+        record_path = os.path.join(ROOT, "data", filename)
+        if not os.path.isfile(record_path):
+            continue
+        with open(record_path, encoding="utf-8") as handle:
+            records = json.load(handle)
+        for record in records:
+            slug = record.get("s")
+            if not slug:
+                continue
+            title_en = record.get("t") or ""
+            title_zh = record.get("tt") or title_en
+            abstract = record.get("ds") or record.get("sn") or ""
+            for lang, title in (("zh", title_zh), ("en", title_en)):
+                if lang == "zh" and record.get("ds_zh"):
+                    description = record["ds_zh"]
+                else:
+                    description = abstract
+                yield {
+                    "slug": slug,
+                    "source": source,
+                    "lang": lang,
+                    "path": record_path,
+                    "rel": "data/" + filename,
+                    "title": title,
+                    "alt_title": title_en,
+                    "description": description,
+                    "body": " ".join(part for part in (title_en, description) if part),
+                }
 
 
 def _index_one(conn, doc):
-    headings, body = extract_text(doc["path"])
+    if doc.get("body") is not None:
+        headings, body = [], doc["body"]
+    else:
+        headings, body = extract_text(doc["path"])
     # The translated title, the original title and the page headings overlap on
     # most pages; keep one copy of each so bm25 is not fed duplicates.
     parts, seen = [], set()
@@ -431,7 +472,7 @@ def search(q, lang="zh", source="all", limit=40, offset=0):
     params = [match]
     scoped_where = where
     scoped_params = list(params)
-    if source in ("blog", "website", "docs"):
+    if source in ("blog", "website", "docs", "patent", "contract", "video"):
         # Facet counts stay global so the UI can show every source's hit count
         # while the result list is narrowed to the selected one.
         scoped_where += " AND source = ?"
@@ -495,12 +536,147 @@ def search(q, lang="zh", source="all", limit=40, offset=0):
     }
 
 
+# --------------------------------------------------------------------------
+# Semantic search
+# --------------------------------------------------------------------------
+#
+# Keyword search only matches literal tokens, so a Chinese question never lands
+# on an English title. Semantic search embeds the query and ranks by cosine
+# similarity against the vectors built by tools/build_video_embeddings.py.
+
+EMBED_URL = "https://dashscope.aliyuncs.com/compatible-mode/v1/embeddings"
+EMBED_MODEL = "text-embedding-v4"
+EMBED_DIMS = 1024
+SEMANTIC_SOURCES = ("video",)
+
+
+def _dashscope_key():
+    env_path = "/Users/shanfu/cc/.baoyu-skills/.env"
+    try:
+        with open(env_path, encoding="utf-8") as handle:
+            for line in handle:
+                line = line.strip()
+                if line.startswith("DASHSCOPE_API_KEY="):
+                    return line.split("=", 1)[1].strip().strip('"').strip("'")
+    except OSError:
+        return None
+    return None
+
+
+def embed_query(text):
+    """Return the query vector, or None when embedding is unavailable."""
+    key = _dashscope_key()
+    if not key or not text.strip():
+        return None
+    payload = json.dumps({"model": EMBED_MODEL, "input": [text.strip()[:2000]],
+                          "dimensions": EMBED_DIMS,
+                          "encoding_format": "float"}).encode()
+    request = urllib.request.Request(
+        EMBED_URL, data=payload,
+        headers={"Authorization": "Bearer " + key,
+                 "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            data = json.load(response)
+        return data["data"][0]["embedding"]
+    except Exception:
+        return None
+
+
+def semantic_available():
+    return os.path.isfile(SEMANTIC_DB)
+
+
+def _load_vectors(source):
+    import sqlite3 as _sqlite3
+    import struct as _struct
+    conn = _sqlite3.connect(SEMANTIC_DB)
+    try:
+        rows = conn.execute(
+            "SELECT slug, dim, vec FROM vectors WHERE source = ?", (source,)).fetchall()
+    finally:
+        conn.close()
+    out = []
+    for slug, dim, blob in rows:
+        out.append((slug, _struct.unpack("<%df" % dim, blob)))
+    return out
+
+
+def _cosine(a, b):
+    dot = 0.0
+    na = 0.0
+    nb = 0.0
+    for x, y in zip(a, b):
+        dot += x * y
+        na += x * x
+        nb += y * y
+    if na <= 0 or nb <= 0:
+        return 0.0
+    return dot / (na ** 0.5 * nb ** 0.5)
+
+
+def _video_lookup():
+    path = os.path.join(ROOT, "data", "videos.json")
+    try:
+        with open(path, encoding="utf-8") as handle:
+            records = json.load(handle)
+    except (OSError, ValueError):
+        return {}
+    return {item.get("s"): item for item in records if item.get("s")}
+
+
+def semantic_search(q, lang="zh", source="all", limit=40, offset=0,
+                    threshold=0.25):
+    """Rank by meaning. Returns the same shape as search() plus mode=semantic."""
+    empty = {"query": q or "", "total": 0, "counts": {}, "results": []}
+    if not semantic_available():
+        return dict(empty, ok=False, mode="semantic", reason="no_vectors")
+    vector = embed_query(q)
+    if vector is None:
+        return dict(empty, ok=False, mode="semantic", reason="embed_failed")
+
+    sources = SEMANTIC_SOURCES if source in ("all", "") else (source,)
+    if source not in ("all", "") and source not in SEMANTIC_SOURCES:
+        return dict(empty, ok=True, mode="semantic", reason="source_not_embedded",
+                    coverage=list(SEMANTIC_SOURCES))
+
+    lookup = _video_lookup()
+    scored = []
+    counts = {}
+    for src in sources:
+        if src not in SEMANTIC_SOURCES:
+            continue
+        for slug, vec in _load_vectors(src):
+            score = _cosine(vector, vec)
+            if score < threshold:
+                continue
+            scored.append((score, src, slug))
+    scored.sort(key=lambda item: item[0], reverse=True)
+    for _, src, _ in scored:
+        counts[src] = counts.get(src, 0) + 1
+
+    results = []
+    for score, src, slug in scored[offset:offset + limit]:
+        record = lookup.get(slug, {}) if src == "video" else {}
+        title = (record.get("tt") or record.get("t") or "") if lang == "zh" \
+            else (record.get("t") or record.get("tt") or "")
+        body = record.get("ds_zh") or record.get("ds") or record.get("sn") or ""
+        body = " ".join(body.split())[:180]
+        results.append({"s": slug, "source": src, "lang": lang,
+                        "score": round(score, 4),
+                        "ts": clean_snippet(title),
+                        "sn": clean_snippet(body)})
+    return {"ok": True, "mode": "semantic", "query": q or "",
+            "total": len(scored), "counts": counts, "results": results,
+            "coverage": list(SEMANTIC_SOURCES)}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Palantir archive search index")
     parser.add_argument("command", choices=["build", "stats"])
     parser.add_argument("--full", action="store_true",
                         help="discard the existing index and rebuild everything")
-    parser.add_argument("--source", choices=["blog", "website", "docs"])
+    parser.add_argument("--source", choices=["blog", "website", "docs", "patent", "contract", "video"])
     parser.add_argument("--quiet", action="store_true")
     args = parser.parse_args(argv)
 

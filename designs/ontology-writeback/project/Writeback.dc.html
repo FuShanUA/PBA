@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>写回架构、编辑层与审计</title>
+<script src="./support.js"></script>
+<script src="/_blob/180c0b7e0d72c909af7cb9240fb81e71"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#DDE7E4}a:hover{color:#FFFFFF}
+</style>
+</helmet>
+<div style="min-height:100vh; box-sizing:border-box; background:#F2F4F2; color:#151A18; display:flex; flex-direction:column; font-family:'IBM Plex Sans','Noto Sans SC',system-ui,sans-serif">
+  <header style="box-sizing:border-box; width:100%; min-height:64px; padding:10px 20px; background:#151A18; color:#F2F4F2; display:flex; flex-wrap:wrap; align-items:center; gap:12px">
+    <div style="display:flex; align-items:center; gap:10px; min-height:44px">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#6FBFAF" stroke-width="2" aria-hidden="true"><circle cx="6" cy="6" r="3"></circle><circle cx="18" cy="6" r="3"></circle><circle cx="12" cy="18" r="3"></circle><path d="M8.4 7.2 10.2 15.6"></path><path d="M15.6 7.2 13.8 15.6"></path></svg>
+      <span style="font-size:16px; font-weight:700">{{ui.brand}}</span>
+    </div>
+    <label style="display:flex; align-items:center; gap:8px; min-height:44px; font-size:12px; color:#B7C2BE">
+      <span>{{ui.top.scenarioLabel}}</span>
+      <select value="{{scenario}}" onChange="{{onScenarioChange}}" style="min-height:44px; box-sizing:border-box; border:1px solid #4E5754; border-radius:4px; background:#252B28; color:#F2F4F2; padding:0 10px; font:inherit">
+        <sc-for list="{{scenarioOptions}}" as="opt" hint-placeholder-count="4">
+          <option value="{{opt.id}}">{{opt.label}}</option>
+        </sc-for>
+      </select>
+    </label>
+    <div style="display:flex; align-items:center; gap:4px">
+      <button type="button" onClick="{{setZh}}" style="{{langZhStyle}}; min-height:44px; box-sizing:border-box; border:1px solid #4E5754; border-radius:4px; padding:0 10px; font:inherit; font-size:12px; cursor:pointer">中文</button>
+      <button type="button" onClick="{{setEn}}" style="{{langEnStyle}}; min-height:44px; box-sizing:border-box; border:1px solid #4E5754; border-radius:4px; padding:0 10px; font:inherit; font-size:12px; cursor:pointer">EN</button>
+    </div>
+    <nav style="display:flex; align-items:center; gap:6px; flex:1 1 200px; min-width:0; font-size:12px; color:#B7C2BE">
+      <a href="Main.dc.html" style="text-decoration:none; color:#DDE7E4">{{sc.meta.name}}</a>
+      <span>·</span>
+      <span style="color:#F2F4F2; font-weight:600">{{ui.writeback.crumb}}</span>
+    </nav>
+    <span style="min-height:44px; display:flex; align-items:center; padding:0 12px; border-radius:4px; background:#252B28; color:#DDE7E4; font-size:12px; font-family:'IBM Plex Mono',monospace">{{sc.meta.branch}} · {{sc.meta.version}}</span>
+    <a href="Proposals.dc.html" style="min-height:44px; box-sizing:border-box; border:1px solid #4E5754; border-radius:4px; background:#0E5C53; color:#FFFFFF; padding:0 14px; display:flex; align-items:center; gap:8px; font-size:13px; font-weight:600; text-decoration:none">
+      <span>{{ui.top.schemaMigrate}}</span>
+    </a>
+  </header>
+
+  <div style="box-sizing:border-box; width:100%; padding:16px; display:flex; flex-wrap:wrap; align-items:stretch; gap:16px">
+    <aside style="flex:0 1 224px; min-width:190px; background:#FFFFFF; border:1px solid #D9DED9; border-radius:6px; padding:12px; display:flex; flex-direction:column; gap:4px">
+      <p style="margin:2px 0 2px; padding:4px 8px; font-size:14px; font-weight:700; color:#151A18">{{ui.nav.groupWorkspace}}</p>
+      <a href="Main.dc.html" style="min-height:44px; box-sizing:border-box; display:flex; align-items:center; padding:0 10px 0 22px; border-radius:4px; color:#4E5754; text-decoration:none; font-size:13px">{{ui.nav.discover}}</a>
+      <p style="margin:12px 0 2px; padding:12px 8px 4px; border-top:1px solid #E6EAE6; font-size:14px; font-weight:700; color:#151A18">{{ui.nav.groupOntology}}</p>
+      <a href="ObjectTypes.dc.html" style="min-height:44px; box-sizing:border-box; display:flex; align-items:center; padding:0 10px 0 22px; border-radius:4px; color:#4E5754; text-decoration:none; font-size:13px">{{ui.nav.objectTypes}}</a>
+      <a href="LinkTypes.dc.html" style="min-height:44px; box-sizing:border-box; display:flex; align-items:center; padding:0 10px 0 22px; border-radius:4px; color:#4E5754; text-decoration:none; font-size:13px">{{ui.nav.linkTypes}}</a>
+      <a href="ActionType.dc.html" style="min-height:44px; box-sizing:border-box; display:flex; align-items:center; padding:0 10px 0 22px; border-radius:4px; color:#4E5754; text-decoration:none; font-size:13px">{{ui.nav.actionTypes}}</a>
+      <a href="FunctionsRules.dc.html" style="min-height:44px; box-sizing:border-box; display:flex; align-items:center; padding:0 10px 0 22px; border-radius:4px; color:#4E5754; text-decoration:none; font-size:13px">{{ui.nav.functionsRules}}</a>
+      <p style="margin:12px 0 2px; padding:12px 8px 4px; border-top:1px solid #E6EAE6; font-size:14px; font-weight:700; color:#151A18">{{ui.nav.groupOperations}}</p>
+      <a href="ActionRuntime.dc.html" style="min-height:44px; box-sizing:border-box; display:flex; align-items:center; padding:0 10px 0 22px; border-radius:4px; color:#4E5754; text-decoration:none; font-size:13px">{{ui.nav.actionRuntime}}</a>
+      <a href="Writeback.dc.html" style="min-height:44px; box-sizing:border-box; display:flex; align-items:center; padding:0 10px 0 22px; border-radius:4px; background:#E4EFEC; color:#0E5C53; text-decoration:none; font-size:13px; font-weight:600">{{ui.nav.writeback}}</a>
+      <p style="margin:12px 0 2px; padding:12px 8px 4px; border-top:1px solid #E6EAE6; font-size:14px; font-weight:700; color:#151A18">{{ui.nav.groupGovernance}}</p>
+      <a href="Proposals.dc.html" style="min-height:44px; box-sizing:border-box; display:flex; align-items:center; padding:0 10px 0 22px; border-radius:4px; color:#4E5754; text-decoration:none; font-size:13px">{{ui.nav.proposals}}</a>
+      <a href="Governance.dc.html" style="min-height:44px; box-sizing:border-box; display:flex; align-items:center; padding:0 10px 0 22px; border-radius:4px; color:#4E5754; text-decoration:none; font-size:13px">{{ui.nav.governance}}</a>
+    </aside>
+
+    <main style="flex:999 1 560px; min-width:0; display:flex; flex-direction:column; gap:16px">
+      <section style="box-sizing:border-box; background:#FFFFFF; border:1px solid #D9DED9; border-radius:6px; padding:18px 20px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:16px">
+        <div style="flex:1 1 420px; min-width:0">
+          <p style="margin:0; font-size:11px; color:#55605C">{{ui.writeback.eyebrow}} · {{sc.meta.name}}</p>
+          <h1 style="margin:6px 0 0; font-size:26px; line-height:1.25; color:#151A18">{{ui.writeback.title}}</h1>
+          <p style="margin:8px 0 0; font-size:13px; color:#4E5754">{{ui.writeback.subtitle}}</p>
+        </div>
+        <div style="display:flex; flex-wrap:wrap; gap:8px">
+          <sc-for list="{{tabs}}" as="tab" hint-placeholder-count="3">
+            <button type="button" onClick="{{tab.select}}" style="{{tab.style}}; min-height:44px; box-sizing:border-box; border-radius:4px; border:1px solid #C3CAC4; padding:0 14px; font:inherit; font-size:13px; cursor:pointer">{{tab.label}}</button>
+          </sc-for>
+        </div>
+      </section>
+
+      <sc-if value="{{showLayer}}" hint-placeholder-val="{{true}}">
+        <section style="box-sizing:border-box; background:#FFFFFF; border:1px solid #D9DED9; border-radius:6px; padding:18px 20px; display:flex; flex-direction:column; gap:14px">
+          <h2 style="margin:0; font-size:18px; color:#151A18">{{ui.writeback.archTitle}}</h2>
+          <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr)); gap:12px">
+            <sc-for list="{{sc.writeback.architectureNodes}}" as="node" hint-placeholder-count="4">
+              <article style="box-sizing:border-box; border:1px solid #D9DED9; border-radius:6px; padding:14px; background:{{node.tint}}; display:flex; flex-direction:column; gap:8px">
+                <p style="margin:0; font-size:11px; font-weight:700; color:#4E5754">{{node.role}}</p>
+                <h3 style="margin:0; font-size:15px; color:#151A18">{{node.title}}</h3>
+                <p style="margin:0; font-size:12px; color:#4E5754">{{node.detail}}</p>
+              </article>
+            </sc-for>
+          </div>
+        </section>
+
+        <section style="box-sizing:border-box; background:#FFFFFF; border:1px solid #D9DED9; border-radius:6px; padding:18px 20px; display:flex; flex-direction:column; gap:14px">
+          <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px">
+            <h2 style="margin:0; font-size:18px; color:#151A18">{{ui.writeback.queueTitle}}</h2>
+            <div style="display:flex; gap:6px">
+              <sc-for list="{{modeFilters}}" as="mf" hint-placeholder-count="3">
+                <button type="button" onClick="{{mf.select}}" style="{{mf.style}}; min-height:44px; box-sizing:border-box; border:1px solid #C3CAC4; border-radius:4px; padding:0 12px; font:inherit; font-size:12px; cursor:pointer">{{mf.label}}</button>
+              </sc-for>
+            </div>
+          </div>
+          <div style="overflow-x:auto">
+            <table style="width:100%; border-collapse:collapse; font-size:12px; min-width:820px">
+              <thead>
+                <tr style="background:#F2F4F2; color:#4E5754; text-align:left">
+                  <th style="padding:10px; font-size:11px; font-weight:700">{{ui.writeback.thQOffset}}</th>
+                  <th style="padding:10px; font-size:11px; font-weight:700">{{ui.writeback.thQTime}}</th>
+                  <th style="padding:10px; font-size:11px; font-weight:700">{{ui.writeback.thQAction}}</th>
+                  <th style="padding:10px; font-size:11px; font-weight:700">{{ui.writeback.thQObj}}</th>
+                  <th style="padding:10px; font-size:11px; font-weight:700">{{ui.writeback.thQDiff}}</th>
+                  <th style="padding:10px; font-size:11px; font-weight:700">{{ui.writeback.thQMode}}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <sc-for list="{{filteredQueue}}" as="q" hint-placeholder-count="3">
+                  <tr style="border-top:1px solid #D9DED9">
+                    <td style="padding:10px; font-family:'IBM Plex Mono',monospace; font-weight:700; color:#0E5C53">{{q.offset}}</td>
+                    <td style="padding:10px; color:#4E5754">{{q.ts}} · {{q.actor}}</td>
+                    <td style="padding:10px; font-family:'IBM Plex Mono',monospace; color:#151A18">{{q.actionName}}</td>
+                    <td style="padding:10px; color:#151A18">{{q.objectPk}} · {{q.prop}}</td>
+                    <td style="padding:10px; font-family:'IBM Plex Mono',monospace; color:#2C5580">{{q.before}} → {{q.after}}</td>
+                    <td style="padding:10px; color:#4E5754">{{q.mode}} · {{q.status}}</td>
+                  </tr>
+                </sc-for>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section style="display:grid; grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr)); gap:16px">
+          <div style="background:#FFFFFF; border:1px solid #D9DED9; border-radius:6px; padding:16px; display:flex; flex-direction:column; gap:10px">
+            <h2 style="margin:0; font-size:16px; color:#151A18">{{ui.writeback.matTitle}}</h2>
+            <sc-for list="{{sc.writeback.materializations}}" as="mat" hint-placeholder-count="2">
+              <div style="border:1px solid #D9DED9; border-radius:4px; padding:10px; font-size:12px">
+                <p style="margin:0; font-family:'IBM Plex Mono',monospace; font-weight:600; color:#151A18">{{mat.dataset}} ({{mat.status}})</p>
+                <p style="margin:4px 0 0; color:#4E5754">{{mat.schedule}} · {{mat.lastOffset}} · {{mat.lagSec}}</p>
+                <p style="margin:4px 0 0; color:#55605C">{{ui.writeback.matConsumers}}: {{mat.consumers}}</p>
+              </div>
+            </sc-for>
+            <sc-for list="{{sc.writeback.editOnlyProps}}" as="eo" hint-placeholder-count="2">
+              <div style="border:1px solid #D9DED9; border-radius:4px; padding:10px; font-size:12px; background:#E6EDF5">
+                <p style="margin:0; font-family:'IBM Plex Mono',monospace; font-weight:600; color:#2C5580">{{eo.prop}}</p>
+                <p style="margin:4px 0 0; color:#151A18">{{eo.desc}}</p>
+              </div>
+            </sc-for>
+          </div>
+          <div style="background:#FFFFFF; border:1px solid #D9DED9; border-radius:6px; padding:16px; display:flex; flex-direction:column; gap:10px">
+            <h2 style="margin:0; font-size:16px; color:#151A18">{{ui.writeback.whTitle}}</h2>
+            <sc-for list="{{sc.writeback.webhookCompare}}" as="wc" hint-placeholder-count="2">
+              <div style="border:1px solid #D9DED9; border-radius:4px; padding:10px; font-size:12px">
+                <p style="margin:0; font-weight:700; color:#151A18">{{wc.type}}</p>
+                <p style="margin:4px 0 0; color:#4E5754">{{ui.writeback.whTiming}}: {{wc.timing}} · {{ui.writeback.whCount}}: {{wc.count}}</p>
+                <p style="margin:4px 0 0; color:#993327">{{ui.writeback.whFail}}: {{wc.failure}}</p>
+                <p style="margin:4px 0 0; color:#55605C">{{ui.writeback.whBranch}}: {{wc.branch}}</p>
+              </div>
+            </sc-for>
+          </div>
+        </section>
+      </sc-if>
+
+      <sc-if value="{{showAudit}}" hint-placeholder-val="{{false}}">
+        <section style="box-sizing:border-box; background:#FFFFFF; border:1px solid #D9DED9; border-radius:6px; padding:18px 20px; display:flex; flex-direction:column; gap:14px">
+          <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px">
+            <h2 style="margin:0; font-size:18px; color:#151A18">{{ui.writeback.auditHeading}}</h2>
+            <div style="display:flex; gap:8px">
+              <button type="button" onClick="{{pickActionLog}}" style="{{logBtnStyle}}; min-height:44px; box-sizing:border-box; border:1px solid #C3CAC4; border-radius:4px; padding:0 12px; font:inherit; font-size:12px; cursor:pointer">{{ui.writeback.btnLog}}</button>
+              <button type="button" onClick="{{pickEditHistory}}" style="{{histBtnStyle}}; min-height:44px; box-sizing:border-box; border:1px solid #C3CAC4; border-radius:4px; padding:0 12px; font:inherit; font-size:12px; cursor:pointer">{{ui.writeback.btnHist}}</button>
+            </div>
+          </div>
+
+          <sc-if value="{{isActionLogView}}" hint-placeholder-val="{{true}}">
+            <p style="margin:0; font-size:12px; color:#4E5754">{{ui.writeback.logDesc}}</p>
+            <div style="overflow-x:auto">
+              <table style="width:100%; border-collapse:collapse; font-size:12px; min-width:900px">
+                <thead>
+                  <tr style="background:#F2F4F2; color:#4E5754; text-align:left">
+                    <th style="padding:10px; font-size:11px; font-weight:700">{{ui.writeback.thWho}}</th>
+                    <th style="padding:10px; font-size:11px; font-weight:700">{{ui.writeback.thWhen}}</th>
+                    <th style="padding:10px; font-size:11px; font-weight:700">{{ui.writeback.thAuth}}</th>
+                    <th style="padding:10px; font-size:11px; font-weight:700">{{ui.writeback.thObj}}</th>
+                    <th style="padding:10px; font-size:11px; font-weight:700">{{ui.writeback.thActRes}}</th>
+                    <th style="padding:10px; font-size:11px; font-weight:700">{{ui.writeback.thSnap}}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <sc-for list="{{sc.writeback.actionLogs}}" as="al" hint-placeholder-count="3">
+                    <tr style="border-top:1px solid #D9DED9">
+                      <td style="padding:10px; color:#151A18; font-weight:600">{{al.who}}</td>
+                      <td style="padding:10px; font-family:'IBM Plex Mono',monospace; color:#4E5754">{{al.when}}</td>
+                      <td style="padding:10px; color:#4E5754">{{al.auth}}</td>
+                      <td style="padding:10px; font-family:'IBM Plex Mono',monospace; color:#151A18">{{al.objectRef}}</td>
+                      <td style="padding:10px"><span style="font-family:'IBM Plex Mono',monospace; color:#0E5C53; font-weight:600">{{al.actionName}}</span><br /><span style="color:#4E5754">{{al.result}}</span></td>
+                      <td style="padding:10px; font-size:11px; font-family:'IBM Plex Mono',monospace; color:#2C5580">{{al.rawRowRef}}<br />{{al.ruleVer}} · {{al.modelVer}}</td>
+                    </tr>
+                  </sc-for>
+                </tbody>
+              </table>
+            </div>
+          </sc-if>
+
+          <sc-if value="{{isEditHistoryView}}" hint-placeholder-val="{{false}}">
+            <p style="margin:0; font-size:12px; color:#4E5754">{{ui.writeback.histDesc}}</p>
+            <div style="overflow-x:auto">
+              <table style="width:100%; border-collapse:collapse; font-size:12px; min-width:780px">
+                <thead>
+                  <tr style="background:#F2F4F2; color:#4E5754; text-align:left">
+                    <th style="padding:10px; font-size:11px; font-weight:700">{{ui.writeback.thHistTs}}</th>
+                    <th style="padding:10px; font-size:11px; font-weight:700">{{ui.writeback.thHistPk}}</th>
+                    <th style="padding:10px; font-size:11px; font-weight:700">{{ui.writeback.thHistProp}}</th>
+                    <th style="padding:10px; font-size:11px; font-weight:700">{{ui.writeback.thHistDiff}}</th>
+                    <th style="padding:10px; font-size:11px; font-weight:700">{{ui.writeback.thHistSrc}}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <sc-for list="{{sc.writeback.editHistory}}" as="eh" hint-placeholder-count="3">
+                    <tr style="border-top:1px solid #D9DED9">
+                      <td style="padding:10px; font-family:'IBM Plex Mono',monospace; color:#4E5754">{{eh.ts}}</td>
+                      <td style="padding:10px; font-family:'IBM Plex Mono',monospace; color:#151A18">{{eh.objectPk}}</td>
+                      <td style="padding:10px; font-family:'IBM Plex Mono',monospace; color:#151A18">{{eh.prop}}</td>
+                      <td style="padding:10px; font-family:'IBM Plex Mono',monospace; color:#0E5C53">{{eh.before}} → {{eh.after}}</td>
+                      <td style="padding:10px; color:#4E5754">{{eh.sourceAction}} · {{eh.actor}}</td>
+                    </tr>
+                  </sc-for>
+                </tbody>
+              </table>
+            </div>
+          </sc-if>
+        </section>
+      </sc-if>
+
+      <sc-if value="{{showRevert}}" hint-placeholder-val="{{false}}">
+        <section style="display:grid; grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr)); gap:16px">
+          <div style="background:#FFFFFF; border:1px solid #D9DED9; border-radius:6px; padding:18px 20px; display:flex; flex-direction:column; gap:12px">
+            <h2 style="margin:0; font-size:18px; color:#151A18">{{ui.writeback.revTitle}}</h2>
+            <p style="margin:0; font-size:12px; color:#4E5754">{{ui.writeback.revLatest}}: <span style="font-family:'IBM Plex Mono',monospace; color:#151A18">{{sc.writeback.revertInfo.latestActionId}}</span></p>
+            <p style="margin:0; font-size:12px; color:#9A6413; font-weight:600">{{ui.writeback.revEligible}}: {{sc.writeback.revertInfo.eligible}}</p>
+            <div style="background:#FBF0DC; border:1px solid #D9DED9; border-radius:6px; padding:12px; display:flex; flex-direction:column; gap:6px">
+              <sc-for list="{{sc.writeback.revertInfo.limitations}}" as="lim" hint-placeholder-count="3">
+                <p style="margin:0; font-size:12px; color:#151A18">• {{lim}}</p>
+              </sc-for>
+            </div>
+            <a href="Proposals.dc.html" style="min-height:44px; display:inline-flex; align-items:center; color:#0E5C53; font-size:13px; font-weight:600; text-decoration:none">{{ui.writeback.revToProp}}</a>
+          </div>
+
+          <div style="background:#FFFFFF; border:1px solid #D9DED9; border-radius:6px; padding:18px 20px; display:flex; flex-direction:column; gap:12px">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px">
+              <h2 style="margin:0; font-size:18px; color:#151A18">{{ui.writeback.fbTitle}}</h2>
+              <span style="padding:3px 8px; border-radius:4px; background:#E4EFEC; color:#0E5C53; font-size:11px; font-weight:600">{{ui.writeback.fbBadge}}</span>
+            </div>
+            <sc-for list="{{feedbackItems}}" as="fb" hint-placeholder-count="2">
+              <article style="border:1px solid #D9DED9; border-radius:6px; padding:12px; display:flex; flex-direction:column; gap:6px">
+                <div style="display:flex; justify-content:space-between; gap:8px; font-size:11px">
+                  <span style="color:#55605C">{{fb.source}}</span>
+                  <span style="color:#0E5C53; font-weight:600">{{fb.statusLabel}}</span>
+                </div>
+                <p style="margin:0; font-size:13px; color:#151A18">{{fb.correction}}</p>
+                <p style="margin:0; font-size:12px; font-family:'IBM Plex Mono',monospace; color:#2C5580">{{ui.writeback.fbTarget}}: {{fb.targetOntologyItem}}</p>
+                <button type="button" onClick="{{fb.stage}}" style="min-height:44px; box-sizing:border-box; border:1px solid #0A4A43; border-radius:4px; background:#FFFFFF; color:#0E5C53; font:inherit; font-size:12px; font-weight:600; cursor:pointer">{{fb.btnLabel}}</button>
+              </article>
+            </sc-for>
+          </div>
+        </section>
+      </sc-if>
+    </main>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"scenario":{"editor":"enum","default":"grid","options":["grid","water","auto","aero"]},"lang":{"editor":"enum","default":"zh","options":["zh","en"]},"accent":{"editor":"color","default":"#0E5C53","options":["#0E5C53","#2C5580","#9A6413"]},"$preview":{"width":1440,"height":1400}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    var savedSc = props.scenario || "grid";
+    var savedLang = props.lang || "zh";
+    try {
+      var vs = localStorage.getItem("om_global_scenario");
+      if (vs && OM_SCENARIOS && OM_SCENARIOS.data[vs]) savedSc = vs;
+      var vl = localStorage.getItem("om_global_lang");
+      if (vl === "zh" || vl === "en") savedLang = vl;
+    } catch (e) {}
+    this.state = { scenario: savedSc, lang: savedLang, tab: "layer", modeFilter: "all", auditSub: "log", stagedFb: {} };
+    this._onStorage = (ev) => {
+      if (!ev) return;
+      if (ev.key === "om_global_scenario" && ev.newValue && OM_SCENARIOS.data[ev.newValue]) {
+        this.setState({ scenario: ev.newValue, modeFilter: "all", stagedFb: {} });
+      }
+      if (ev.key === "om_global_lang" && (ev.newValue === "zh" || ev.newValue === "en")) {
+        this.setState({ lang: ev.newValue });
+      }
+    };
+  }
+  componentDidMount() { window.addEventListener("storage", this._onStorage); }
+  componentDidUpdate(prevProps) {
+    if (this.props.scenario && this.props.scenario !== prevProps.scenario && OM_SCENARIOS.data[this.props.scenario]) {
+      try { localStorage.setItem("om_global_scenario", this.props.scenario); } catch (e) {}
+      this.setState({ scenario: this.props.scenario, modeFilter: "all", stagedFb: {} });
+    }
+    if (this.props.lang && this.props.lang !== prevProps.lang && (this.props.lang === "zh" || this.props.lang === "en")) {
+      try { localStorage.setItem("om_global_lang", this.props.lang); } catch (e) {}
+      this.setState({ lang: this.props.lang });
+    }
+  }
+  componentWillUnmount() { window.removeEventListener("storage", this._onStorage); }
+  renderVals() {
+    var ctx = OM_GET(this.state.scenario, this.state.lang);
+    var ui = ctx.ui;
+    var sc = ctx.sc;
+    var tabDefs = [
+      { id: "layer", label: ui.writeback.tabLayer },
+      { id: "audit", label: ui.writeback.tabAudit },
+      { id: "revert", label: ui.writeback.tabRevert }
+    ];
+    var tabs = tabDefs.map((t) => ({
+      label: t.label,
+      style: this.state.tab === t.id ? "background:#E4EFEC; color:#0E5C53; font-weight:600; border-color:#0E5C53" : "background:#FFFFFF; color:#4E5754",
+      select: () => this.setState({ tab: t.id })
+    }));
+    var mf = this.state.modeFilter;
+    var modeFilters = [
+      { id: "all", label: ui.writeback.filterAll },
+      { id: "batched", label: ui.writeback.filterBatched },
+      { id: "staged", label: ui.writeback.filterStaged }
+    ].map((m) => ({
+      label: m.label,
+      style: mf === m.id ? "background:#E4EFEC; color:#0E5C53; font-weight:600; border-color:#0E5C53" : "background:#FFFFFF; color:#4E5754",
+      select: () => this.setState({ modeFilter: m.id })
+    }));
+    var filteredQueue = sc.writeback.editQueue.filter((q) => mf === "all" || q.mode === mf);
+    var feedbackItems = sc.writeback.feedbackLoop.map((fb) => {
+      var done = !!this.state.stagedFb[fb.id];
+      return Object.assign({}, fb, {
+        statusLabel: done ? ui.writeback.fbDone : fb.status,
+        btnLabel: done ? ui.writeback.fbDone : ui.writeback.fbBtn,
+        stage: () => { var n = Object.assign({}, this.state.stagedFb); n[fb.id] = true; this.setState({ stagedFb: n }); }
+      });
+    });
+    return {
+      scenario: ctx.scKey,
+      scenarioOptions: ctx.scenarioOptions,
+      ui: ui,
+      sc: sc,
+      accent: this.props.accent || "#0E5C53",
+      tabs: tabs,
+      modeFilters: modeFilters,
+      filteredQueue: filteredQueue,
+      feedbackItems: feedbackItems,
+      showLayer: this.state.tab === "layer",
+      showAudit: this.state.tab === "audit",
+      showRevert: this.state.tab === "revert",
+      isActionLogView: this.state.auditSub === "log",
+      isEditHistoryView: this.state.auditSub === "history",
+      logBtnStyle: this.state.auditSub === "log" ? "background:#E4EFEC; color:#0E5C53; font-weight:600; border-color:#0E5C53" : "background:#FFFFFF; color:#4E5754",
+      histBtnStyle: this.state.auditSub === "history" ? "background:#E4EFEC; color:#0E5C53; font-weight:600; border-color:#0E5C53" : "background:#FFFFFF; color:#4E5754",
+      pickActionLog: () => this.setState({ auditSub: "log" }),
+      pickEditHistory: () => this.setState({ auditSub: "history" }),
+      langZhStyle: ctx.lang === "zh" ? "background:#0E5C53; color:#FFFFFF; font-weight:700" : "background:#252B28; color:#B7C2BE",
+      langEnStyle: ctx.lang === "en" ? "background:#0E5C53; color:#FFFFFF; font-weight:700" : "background:#252B28; color:#B7C2BE",
+      setZh: () => { try { localStorage.setItem("om_global_lang", "zh"); } catch (e) {} this.setState({ lang: "zh" }); },
+      setEn: () => { try { localStorage.setItem("om_global_lang", "en"); } catch (e) {} this.setState({ lang: "en" }); },
+      onScenarioChange: (e) => {
+        var next = e && e.target ? e.target.value : e;
+        if (!OM_SCENARIOS.data[next]) return;
+        try { localStorage.setItem("om_global_scenario", next); } catch (err) {}
+        this.setState({ scenario: next, modeFilter: "all", stagedFb: {} });
+      }
+    };
+  }
+}
+</script>
+</body>
+</html>

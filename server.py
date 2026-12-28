@@ -137,8 +137,8 @@ class Handler(BaseHTTPRequestHandler):
         """Full-text search across every source.
 
         Query params: q, lang (zh|en), source (all|blog|website|docs),
-        limit, offset. Results carry only the slug plus a highlighted snippet;
-        the front end joins them against data/index.json for titles and dates.
+        limit, offset, mode (keyword|semantic). Results carry only the slug plus
+        a snippet; the front end joins them against the loaded data for titles.
         """
         params = urllib.parse.parse_qs(query_string)
 
@@ -152,13 +152,17 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             limit, offset = 40, 0
         try:
-            result = search_index.search(
-                q=one("q", ""),
-                lang=one("lang", "zh"),
-                source=one("source", "all"),
-                limit=limit,
-                offset=offset,
-            )
+            query = one("q", "")
+            lang = one("lang", "zh")
+            source = one("source", "all")
+            if one("mode", "keyword") == "semantic":
+                result = search_index.semantic_search(
+                    q=query, lang=lang, source=source,
+                    limit=limit, offset=offset)
+            else:
+                result = search_index.search(
+                    q=query, lang=lang, source=source,
+                    limit=limit, offset=offset)
         except Exception as e:
             self._send_json(500, {"ok": False, "error": str(e)})
             return

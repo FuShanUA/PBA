@@ -1,0 +1,1265 @@
+var OM_SCENARIOS = {
+  order: ["grid", "water", "auto", "aero"],
+  list: [
+    { id: "grid", label: "电网调度本体 (Grid Ops)" },
+    { id: "water", label: "污水厂调控本体 (Wastewater Ops)" },
+    { id: "auto", label: "汽车焊装本体 (Auto Welding)" },
+    { id: "aero", label: "飞机总装本体 (Aircraft Assembly)" }
+  ],
+  data: {
+    grid: {
+      meta: {
+        id: "grid",
+        name: "电网调度本体",
+        enName: "Grid Operations Ontology",
+        workspaceId: "ont-grid-ops",
+        branch: "main",
+        version: "v13",
+        pendingCount: "3",
+        owner: "电网调控工程团队",
+        domainSummary: "覆盖配网馈线、变电站、开关设备与调度指令，所有调控动作经 Action 收敛并写入 OSv2 编辑队列。"
+      },
+      discover: {
+        kpis: [
+          { label: "Object types", value: "4", note: "4 已启用 OSv2 编辑" },
+          { label: "Link types & Interfaces", value: "6", note: "4 链接 · 2 接口" },
+          { label: "Action types", value: "4", note: "30d 成功率 99.4%" },
+          { label: "30d 读/写交互", value: "148.2K", note: "活跃编辑 1,284 条" }
+        ],
+        favoriteObjects: [
+          { apiName: "Feeder", displayName: "配网馈线", pk: "feeder_id", count: "1,420", storage: "OSv2", health: "索引健康", healthBg: "#E4EFEC", healthFg: "#0E5C53", summary: "承载供电方式、负荷率与安全下限，核心调控对象。" },
+          { apiName: "Substation", displayName: "变电站", pk: "substation_id", count: "86", storage: "OSv2", health: "索引健康", healthBg: "#E4EFEC", healthFg: "#0E5C53", summary: "汇集主变档位、母线电压与所属馈线拓扑。" },
+          { apiName: "Switchgear", displayName: "开关设备", pk: "switch_id", count: "4,810", storage: "OSv2", health: "延迟 12s", healthBg: "#FBF0DC", healthFg: "#9A6413", summary: "馈线分段与联络开关分合闸状态对象。" },
+          { apiName: "DispatchOrder", displayName: "调度指令", pk: "order_id", count: "19,240", storage: "OSv2", health: "Edit-only 字段", healthBg: "#E6EDF5", healthFg: "#2C5580", summary: "记录供电转供、复核与闭环确认的决策实体。" }
+        ],
+        recentResources: [
+          { kind: "Action", name: "switchFeederSupplyMode", label: "切换馈线供电方式", owner: "周明", updated: "12 分钟前", status: "Active", href: "ActionType.dc.html" },
+          { kind: "Object", name: "Feeder", label: "配网馈线", owner: "陈涛", updated: "38 分钟前", status: "OSv2 已启用", href: "ObjectTypes.dc.html" },
+          { kind: "Link", name: "feederTieLinks", label: "馈线联络转供 (M:N)", owner: "林岚", updated: "2 小时前", status: "Join Table 可编辑", href: "LinkTypes.dc.html" },
+          { kind: "Rule", name: "ruleFeederLoadGuard", label: "N-1 负载安全阈值规则", owner: "周明", updated: "3 小时前", status: "已发布 v13", href: "FunctionsRules.dc.html" },
+          { kind: "Proposal", name: "PROP-214", label: "主变档位字段类型演进", owner: "陈涛", updated: "5 小时前", status: "待迁移确认", href: "Proposals.dc.html" }
+        ],
+        healthAlerts: [
+          { level: "警告", bg: "#FBF0DC", fg: "#9A6413", title: "Switchgear 同步滞后 12 秒", detail: "dcs_scada_feeder_rt 增量流高水位延迟，已触发滞后告警阈值。" },
+          { level: "迁移", bg: "#E6EDF5", fg: "#2C5580", title: "v13 存在 1 项破坏性 Schema 变更", detail: "Feeder.backup_capacity_mw 由 Integer 改为 Double，需在 Proposals 选择历史编辑迁移策略。" }
+        ],
+        aiExtractionInbox: [
+          { id: "ext-g1", source: "《配电网调度运行规程 v4.2》P38", kind: "属性", title: "Feeder.cold_load_pickup_factor", detail: "冷负荷启动系数 (Double, 值域 1.0–2.5)，关联 N-1 转供前校验。", confidence: "0.94" },
+          { id: "ext-g2", source: "调度专家故障处置纪要 #89", kind: "关系", title: "Switchgear —[隔离因果]→ Feeder", detail: "开关故障跳闸触发关联馈线负载重算。", confidence: "0.88" },
+          { id: "ext-g3", source: "自动化系统接口规范", kind: "Action 候选", title: "restoreFeederNormalMode", detail: "故障恢复后切回正常供电，需前置条件校验闭环工单状态。", confidence: "0.83" }
+        ]
+      },
+      objectTypes: [
+        {
+          id: "feeder", displayName: "配网馈线", apiName: "Feeder", pk: "feeder_id", count: "1,420",
+          storage: "Object Storage v2", status: "Active", visibility: "Normal",
+          backingDataset: "dcs_scada_feeder_rt", writebackEnabled: "已开启 (OSv2)", editHistoryEnabled: "已开启 (UTC 事务时间戳)",
+          materializationStatus: "已物化 · lag 4s",
+          description: "配电网络核心运行载体，映射 SCADA 实时遥测并在 OSv2 中承接供电方式、设定值与调度闭环编辑。",
+          interfaces: ["OperableAsset", "AuditableDecision"],
+          properties: [
+            { apiName: "feeder_id", label: "馈线编号 (PK)", baseType: "String", valueType: "AssetId", domain: "配网馈线", range: "FD-[0-9]{4}", unit: "-", editOnly: "否", mappedCol: "dcs_scada_feeder_rt.feeder_id", note: "主键，不可变" },
+            { apiName: "supply_mode", label: "供电方式", baseType: "String", valueType: "SupplyModeCode", domain: "Feeder", range: "normal|backup|island|maintenance", unit: "-", editOnly: "否", mappedCol: "dcs_scada_feeder_rt.mode_code", note: "Action 单一入口修改" },
+            { apiName: "load_ratio", label: "当前负载率", baseType: "Double", valueType: "LoadRatioPct", domain: "Feeder", range: "0.0 ~ 100.0", unit: "%", editOnly: "否", mappedCol: "dcs_scada_feeder_rt.load_pct", note: "遥测只读基线" },
+            { apiName: "setpoint_mw", label: "有功设定值", baseType: "Double", valueType: "PowerSetpointMW", domain: "Feeder", range: "10.0 ~ 350.0", unit: "MW", editOnly: "否", mappedCol: "ems_dispatch_target.setpoint_mw", note: "支持 OSv2 写回覆盖" },
+            { apiName: "dispatch_note", label: "调控交接备注", baseType: "String", valueType: "Text", domain: "Feeder", range: "0 ~ 500 chars", unit: "-", editOnly: "是 (Edit-only)", mappedCol: "无映射列 (纯编辑层)", note: "仅由 Action 填充" }
+          ],
+          datasources: [
+            { name: "dcs_scada_feeder_rt", type: "Streaming + Batch", syncStatus: "已同步", lastBuild: "2026-12-14 17:31", rows: "1,420", pkCol: "feeder_id", fkLinks: "substation_id → Substation.substation_id", aiNoteConfidence: "0.96 (已确认)" },
+            { name: "ems_dispatch_target", type: "Backing Dataset", syncStatus: "已同步", lastBuild: "2026-12-14 17:20", rows: "1,420", pkCol: "feeder_id", fkLinks: "无", aiNoteConfidence: "0.91 (待人工复核)" }
+          ],
+          usage: { reads30d: "94,120", writes30d: "1,284", activeUsers: "64", apps: ["配网调度工作台 (Workshop)", "调度决策 Agent", "OSDK 电网接口"] }
+        },
+        {
+          id: "substation", displayName: "变电站", apiName: "Substation", pk: "substation_id", count: "86",
+          storage: "Object Storage v2", status: "Active", visibility: "Normal",
+          backingDataset: "ems_substation_master", writebackEnabled: "已开启 (OSv2)", editHistoryEnabled: "已开启 (UTC 事务时间戳)",
+          materializationStatus: "已物化 · lag 9s",
+          description: "区域变电站及主变压器节点，提供上级容量约束与母线电压基线。",
+          interfaces: ["OperableAsset"],
+          properties: [
+            { apiName: "substation_id", label: "变电站编码 (PK)", baseType: "String", valueType: "AssetId", domain: "Substation", range: "SUB-[0-9]{3}", unit: "-", editOnly: "否", mappedCol: "ems_substation_master.sub_id", note: "主键" },
+            { apiName: "tap_position", label: "主变分接头档位", baseType: "Integer", valueType: "IntRange", domain: "Substation", range: "1 ~ 17", unit: "档", editOnly: "否", mappedCol: "ems_substation_master.tap_pos", note: "Action 调整" },
+            { apiName: "bus_voltage_kv", label: "母线电压", baseType: "Double", valueType: "VoltageKV", domain: "Substation", range: "105.0 ~ 118.0", unit: "kV", editOnly: "否", mappedCol: "dcs_scada_sub.bus_kv", note: "实时遥测" },
+            { apiName: "region_org", label: "所属供电局", baseType: "String", valueType: "OrgCode", domain: "Substation", range: "华东|华北|华南", unit: "-", editOnly: "否", mappedCol: "ems_substation_master.org_code", note: "行级权限隔离字段" }
+          ],
+          datasources: [
+            { name: "ems_substation_master", type: "Batch Dataset", syncStatus: "已同步", lastBuild: "2026-12-14 16:00", rows: "86", pkCol: "sub_id", fkLinks: "无", aiNoteConfidence: "0.98 (已确认)" }
+          ],
+          usage: { reads30d: "31,400", writes30d: "212", activeUsers: "38", apps: ["主变监控大屏", "配网调度工作台"] }
+        },
+        {
+          id: "switchgear", displayName: "开关设备", apiName: "Switchgear", pk: "switch_id", count: "4,810",
+          storage: "Object Storage v2", status: "Active", visibility: "Normal",
+          backingDataset: "scada_switchgear_state", writebackEnabled: "已开启 (OSv2)", editHistoryEnabled: "已开启",
+          materializationStatus: "滞后 12s",
+          description: "分段开关、联络开关与断路器设备，支撑故障区段快速隔离与转供。",
+          interfaces: ["OperableAsset"],
+          properties: [
+            { apiName: "switch_id", label: "开关编码 (PK)", baseType: "String", valueType: "AssetId", domain: "Switchgear", range: "SW-[0-9]{5}", unit: "-", editOnly: "否", mappedCol: "scada_switchgear_state.sw_id", note: "主键" },
+            { apiName: "breaker_state", label: "分合闸状态", baseType: "String", valueType: "Enum", domain: "Switchgear", range: "closed|open|locked", unit: "-", editOnly: "否", mappedCol: "scada_switchgear_state.state", note: "隔离 Action 修改" },
+            { apiName: "feeder_id", label: "所属馈线 (FK)", baseType: "String", valueType: "AssetId", domain: "Switchgear", range: "FD-[0-9]{4}", unit: "-", editOnly: "否", mappedCol: "scada_switchgear_state.feeder_id", note: "外键关联 Feeder" }
+          ],
+          datasources: [
+            { name: "scada_switchgear_state", type: "Streaming Dataset", syncStatus: "滞后告警", lastBuild: "2026-12-14 17:30", rows: "4,810", pkCol: "sw_id", fkLinks: "feeder_id → Feeder.feeder_id", aiNoteConfidence: "0.93 (已确认)" }
+          ],
+          usage: { reads30d: "18,900", writes30d: "418", activeUsers: "29", apps: ["故障隔离自动化", "配网调度工作台"] }
+        },
+        {
+          id: "dispatch_order", displayName: "调度指令", apiName: "DispatchOrder", pk: "order_id", count: "19,240",
+          storage: "Object Storage v2", status: "Active", visibility: "Prominent",
+          backingDataset: "oms_dispatch_log", writebackEnabled: "已开启 (仅 Action 写)", editHistoryEnabled: "强制开启",
+          materializationStatus: "已物化 · lag 3s",
+          description: "存储所有由 Action 生成的调度决策、复核结果与闭环状态，关联 Action Log 对象。",
+          interfaces: ["AuditableDecision"],
+          properties: [
+            { apiName: "order_id", label: "指令流水号 (PK)", baseType: "String", valueType: "OrderId", domain: "DispatchOrder", range: "ORD-YYYYMMDD-XXXX", unit: "-", editOnly: "否", mappedCol: "oms_dispatch_log.order_id", note: "主键" },
+            { apiName: "approval_status", label: "双人复核状态", baseType: "String", valueType: "Enum", domain: "DispatchOrder", range: "pending|approved|rejected|closed", unit: "-", editOnly: "是 (Edit-only)", mappedCol: "无映射列", note: "不可删改" },
+            { apiName: "closure_summary", label: "闭环确认结论", baseType: "String", valueType: "Text", domain: "DispatchOrder", range: "非空", unit: "-", editOnly: "是 (Edit-only)", mappedCol: "无映射列", note: "闭环 Action 写入" }
+          ],
+          datasources: [
+            { name: "oms_dispatch_log", type: "Append-Only Batch", syncStatus: "已同步", lastBuild: "2026-12-14 17:35", rows: "19,240", pkCol: "order_id", fkLinks: "target_feeder → Feeder.feeder_id", aiNoteConfidence: "0.99 (已确认)" }
+          ],
+          usage: { reads30d: "42,100", writes30d: "1,284", activeUsers: "72", apps: ["调度审计中心", "闭环工单应用"] }
+        }
+      ],
+      linksAndInterfaces: {
+        linkTypes: [
+          { apiName: "substationHasFeeders", displayName: "变电站下辖馈线", source: "Substation", target: "Feeder", cardinality: "1 : N", backing: "外键 (Feeder.substation_id)", category: "从属 / 包含", editable: "只读 (随主数据)", constraint: "一个馈线必须隶属唯一变电站；母线失压时级联校验。" },
+          { apiName: "feederControlsSwitches", displayName: "馈线控制开关设备", source: "Feeder", target: "Switchgear", cardinality: "1 : N", backing: "外键 (Switchgear.feeder_id)", category: "从属 / 包含", editable: "允许通过 Object Rule 修改外键", constraint: "开关状态变更需满足馈线安全闭锁规则。" },
+          { apiName: "feederTieLinks", displayName: "馈线联络转供拓扑", source: "Feeder", target: "Feeder", cardinality: "M : N", backing: "Join Table (feeder_tie_links)", category: "因果 / 影响", editable: "Allow Editing (OSv2 Join Table)", constraint: "禁止形成合环死循环；转供目标馈线负载率 ≤ 75%。" },
+          { apiName: "dispatchOrderTargetsFeeder", displayName: "调度指令作用于馈线", source: "DispatchOrder", target: "Feeder", cardinality: "N : 1", backing: "外键 (DispatchOrder.target_feeder)", category: "业务流转", editable: "仅 Action 创建链接", constraint: "每条调度指令必绑定至少一个有效馈线对象。" }
+        ],
+        interfaces: [
+          { apiName: "OperableAsset", displayName: "可调控资产接口", extendsInterface: "BaseEntity", sharedProps: ["asset_id", "operating_mode", "load_ratio", "safety_limit"], implementers: ["Feeder", "Substation", "Switchgear"], compatibleActions: ["通用资产模式切换", "异常状态隔离"], note: "支持多态 Action 与统一规则引用" },
+          { apiName: "AuditableDecision", displayName: "可审计决策接口", extendsInterface: "BaseEntity", sharedProps: ["decision_id", "submitter_id", "reviewer_id", "snapshot_hash"], implementers: ["DispatchOrder"], compatibleActions: ["通用闭环确认"], note: "强制绑定审计六要素与不可变快照" }
+        ],
+        sharedProperties: [
+          { apiName: "operating_mode", label: "运行模式", baseType: "String", valueType: "SupplyModeCode", usedBy: "Feeder, Substation, Switchgear" },
+          { apiName: "safety_limit", label: "安全下限阈值", baseType: "Double", valueType: "LoadRatioPct", usedBy: "Feeder, Substation" },
+          { apiName: "region_org", label: "所属组织域", baseType: "String", valueType: "OrgCode", usedBy: "Feeder, Substation, DispatchOrder" }
+        ],
+        valueTypes: [
+          { apiName: "LoadRatioPct", baseType: "Double", constraint: "范围 0.0 ~ 100.0，告警阈值 85.0", unit: "%", boundProps: "4 属性 · 3 参数" },
+          { apiName: "PowerSetpointMW", baseType: "Double", constraint: "范围 10.0 ~ 350.0，步长 0.5", unit: "MW", boundProps: "2 属性 · 4 参数" },
+          { apiName: "SupplyModeCode", baseType: "String (Enum)", constraint: "normal | backup | island | maintenance", unit: "-", boundProps: "3 属性 · 2 参数" }
+        ]
+      },
+      actionTypes: [
+        {
+          id: "switchFeederSupplyMode", apiName: "switchFeederSupplyMode", displayName: "切换馈线供电方式",
+          targetObject: "Feeder", status: "Active", triggerModes: "人工 · 条件触发 · Agent (Scenario)", approvalMode: "高危需双人复核", version: "v13",
+          description: "将目标配网馈线切换至备用/孤岛/检修供电方式，同步调整有功设定值并自动创建调度执行记录与规则关联。",
+          parameters: [
+            { apiName: "target_feeder", label: "目标馈线对象", type: "ObjectReference<Feeder>", valueType: "AssetId", required: "必填", source: "宿主应用选中对象", constraint: "状态非退役" },
+            { apiName: "target_supply_mode", label: "目标供电方式", type: "String (多选/枚举)", valueType: "SupplyModeCode", required: "必填", source: "用户输入表单", constraint: "normal | backup | island | maintenance" },
+            { apiName: "setpoint_mw", label: "目标有功设定值", type: "Double", valueType: "PowerSetpointMW", required: "必填", source: "规则引擎推荐输出 / 人工覆写", constraint: "定义域 10.0 ~ 350.0 MW" },
+            { apiName: "control_freq_sec", label: "控制采样周期", type: "Integer", valueType: "IntRange", required: "必填", source: "用户输入表单", constraint: "值域 5 ~ 300 秒" },
+            { apiName: "reason_note", label: "调度依据说明", type: "String (多行)", valueType: "Text", required: "必填", source: "用户输入表单", constraint: "≥ 10 字符，需引用来源" },
+            { apiName: "operator_ctx", label: "执行人 / 提交时间", type: "CurrentUser / Time", valueType: "SystemContext", required: "自动注入", source: "系统上下文 (只读)", constraint: "与 Edit History UTC 对齐" }
+          ],
+          rules: [
+            { order: "Step 1", kind: "Modify Object", target: "Feeder (target_feeder)", detail: "更新 supply_mode = target_supply_mode，setpoint_mw = setpoint_mw，dispatch_note = reason_note。" },
+            { order: "Step 2", kind: "Create Object", target: "DispatchOrder (new_order)", detail: "以唯一流水号创建调度指令对象，写入执行人、授权角色、参数快照与审批状态。" },
+            { order: "Step 3", kind: "Create Link", target: "DispatchOrder → Feeder", detail: "建立新调度指令与目标馈线的 N:1 业务流转链接。" },
+            { order: "Step 4", kind: "Create Link", target: "DispatchOrder → Rule", detail: "关联本次命中的规则版本 (如 ruleFeederLoadGuard@v13)，留存推理证据。" }
+          ],
+          criteria: [
+            { kind: "权限与行级隔离", expr: "CurrentUser.role IN ['Dispatcher_L2','Grid_Ops_Lead'] AND CurrentUser.org == target_feeder.region_org", failMsg: "拦截：越权操作或跨供电局辖区访问", scope: "Main & Scenario" },
+            { kind: "安全阈值型", expr: "target_feeder.load_ratio <= 85.0 AND setpoint_mw <= target_feeder.rated_capacity_mw", failMsg: "拦截：馈线当前负载率超 85% 或设定值越过额定上限", scope: "Main & Scenario" },
+            { kind: "来源与反编造约束", expr: "target_feeder.telemetry_age_sec <= 60 AND reason_note.has_source_ref == true", failMsg: "拦截：关键遥测缺失/过期或无源推论，禁止编造数值", scope: "Main 强制" },
+            { kind: "Agent 写回沙箱边界", expr: "ExecutionContext.is_agent == false OR ExecutionContext.in_scenario == true", failMsg: "拦截：Agent 默认仅允许暂存至 Scenario，需人工评审后合并主干", scope: "Main 强制" },
+            { kind: "幂等性校验", expr: "target_feeder.supply_mode != target_supply_mode", failMsg: "拦截：目标供电方式与当前一致，拒绝重复提交", scope: "Main & Scenario" }
+          ],
+          sideEffects: [
+            { position: "规则之前 (Pre-rule)", kind: "Writeback Webhook", name: "EMS-SCADA 安全校核闸门", target: "https://ems.grid.internal/api/v2/switch-precheck", branchPolicy: "分支上默认跳过 (不执行)", detail: "仅允许 1 个；在所有本体规则前执行，超时或返回拒绝则整笔事务回滚，本体零落盘。" },
+            { position: "规则之后 (Post-rule)", kind: "Notification", name: "值班长与站端告警推送", target: "值班台 + 移动端告警网关", branchPolicy: "仅 Main 主干触发", detail: "本体编辑提交成功后异步发送变更通知，尽力而为，不阻塞事务。" },
+            { position: "规则之后 (Post-rule)", kind: "Schedule Build Trigger", name: "触发潮流重算与物化快照", target: "Dataset: feeder_materialized_snapshot", branchPolicy: "仅 Main 主干触发", detail: "驱动下游物化数据集与负荷预测模型增量重算。" }
+          ],
+          permissions: {
+            readAuth: "需具备 Feeder 对象集 Read 权限 + 组织行级过滤",
+            writeAuth: "Action Type 独立授权 (Dispatcher_L2+)，与字段只读权限分离",
+            rowScope: "按 Substation.region_org 行级隔离，自然语言提问同步受控",
+            masking: "调度员电话与精确站端 IP 在导出/API 中统一脱敏",
+            revertPolicy: "允许提交后 Toast 立即撤销 (仅本人、仅最近一次、不撤销已发 Webhook/通知)",
+            actionLogType: "[Log] switchFeederSupplyMode (强制开启)"
+          },
+          testRun: {
+            inputSummary: "FD-1042 · supply_mode: normal → backup · setpoint: 180 MW → 205 MW",
+            edits: [
+              { objectPk: "Feeder / FD-1042", prop: "supply_mode", from: "normal", to: "backup" },
+              { objectPk: "Feeder / FD-1042", prop: "setpoint_mw", from: "180.0 MW", to: "205.0 MW" },
+              { objectPk: "DispatchOrder / ORD-NEW", prop: "approval_status", from: "(new)", to: "pending_review" }
+            ],
+            steps: [
+              { name: "1. 加载元数据与 OSv2 索引", status: "通过", ms: "14 ms" },
+              { name: "2. 读写权限与行级 Scope 校验", status: "通过", ms: "9 ms" },
+              { name: "3. 前置提交条件 (AND 5 条)", status: "通过", ms: "21 ms" },
+              { name: "4. Value Type 与参数合法性校验", status: "通过", ms: "6 ms" },
+              { name: "5. 编译 4 条 Rules 为对象 Edits", status: "模拟完成 (不落库)", ms: "18 ms" },
+              { name: "6. Side Effects (Webhook / 通知)", status: "Test Run 已跳过", ms: "0 ms" }
+            ],
+            webhookDryRun: "Writeback Webhook 在 Test Run 与分支中默认跳过，返回预览负载。"
+          },
+          metrics: { successRate: "99.4%", p95Ms: "142 ms", calls30d: "842", topFailure: "遥测超龄拦截 (3 次)" }
+        },
+        {
+          id: "adjustTransformerTap", apiName: "adjustTransformerTap", displayName: "调节主变分接头",
+          targetObject: "Substation", status: "Active", triggerModes: "人工 · 定时电压巡检", approvalMode: "自动/越限需复核", version: "v8",
+          description: "根据母线电压越限区间调节变电站主变分接头档位（单次步进 ±1 档）。",
+          parameters: [
+            { apiName: "target_substation", label: "目标变电站", type: "ObjectReference<Substation>", valueType: "AssetId", required: "必填", source: "宿主应用", constraint: "在线运行" },
+            { apiName: "delta_tap", label: "档位调整步长", type: "Integer", valueType: "IntRange", required: "必填", source: "用户输入 / 规则", constraint: "-1 或 +1" }
+          ],
+          rules: [{ order: "Step 1", kind: "Modify Object", target: "Substation", detail: "tap_position = tap_position + delta_tap。" }],
+          criteria: [{ kind: "机械限位", expr: "tap_position + delta_tap BETWEEN 1 AND 17", failMsg: "拦截：分接头超出 1~17 机械极限", scope: "Main & Scenario" }],
+          sideEffects: [{ position: "规则之后", kind: "Notification", name: "站端调档日志通知", target: "运检组", branchPolicy: "仅 Main", detail: "记录档位变化" }],
+          permissions: { readAuth: "Grid_Viewer+", writeAuth: "Dispatcher_L1+", rowScope: "按供电局", masking: "无", revertPolicy: "支持 Toast 撤销", actionLogType: "[Log] adjustTransformerTap" },
+          testRun: {
+            inputSummary: "SUB-012 · tap_position: 9 → 10",
+            edits: [{ objectPk: "Substation / SUB-012", prop: "tap_position", from: "9", to: "10" }],
+            steps: [{ name: "1. 参数限位校验", status: "通过", ms: "5 ms" }, { name: "2. 模拟计算 Edit", status: "完成 (不落库)", ms: "11 ms" }],
+            webhookDryRun: "无前置 Writeback Webhook。"
+          },
+          metrics: { successRate: "99.8%", p95Ms: "96 ms", calls30d: "310", topFailure: "档位到顶拦截 (1 次)" }
+        },
+        {
+          id: "isolateFaultSection", apiName: "isolateFaultSection", displayName: "故障区段隔离",
+          targetObject: "Switchgear", status: "Active", triggerModes: "条件触发 · 人工紧急", approvalMode: "双人紧急确认", version: "v11",
+          description: "发生接地或过流故障时遥控断开分段开关并更新关联馈线联络拓扑。",
+          parameters: [{ apiName: "target_switch", label: "故障分段开关", type: "ObjectReference<Switchgear>", valueType: "AssetId", required: "必填", source: "故障定位规则输出", constraint: "非闭锁态" }],
+          rules: [{ order: "Step 1", kind: "Modify Object", target: "Switchgear", detail: "breaker_state = 'open'。" }],
+          criteria: [{ kind: "闭锁校验", expr: "target_switch.breaker_state != 'locked'", failMsg: "拦截：开关处于机械闭锁状态", scope: "Main & Scenario" }],
+          sideEffects: [{ position: "规则之前", kind: "Writeback Webhook", name: "SCADA 遥控指令下发", target: "scada-remote-ctrl", branchPolicy: "分支跳过", detail: "遥控失败则状态不更新" }],
+          permissions: { readAuth: "Grid_Ops", writeAuth: "Dispatcher_Lead", rowScope: "按供电局", masking: "脱敏站端密钥", revertPolicy: "禁止直接撤销 (需合闸 Action)", actionLogType: "[Log] isolateFaultSection" },
+          testRun: {
+            inputSummary: "SW-30192 · breaker_state: closed → open",
+            edits: [{ objectPk: "Switchgear / SW-30192", prop: "breaker_state", from: "closed", to: "open" }],
+            steps: [{ name: "1. 闭锁校验", status: "通过", ms: "8 ms" }, { name: "2. Webhook 模拟", status: "已跳过", ms: "0 ms" }],
+            webhookDryRun: "分支与 Test Run 均不向现场下发遥控报文。"
+          },
+          metrics: { successRate: "98.9%", p95Ms: "210 ms", calls30d: "44", topFailure: "开关通讯中断" }
+        },
+        {
+          id: "confirmDispatchClosure", apiName: "confirmDispatchClosure", displayName: "调度闭环确认",
+          targetObject: "DispatchOrder", status: "Active", triggerModes: "人工 · 工作流", approvalMode: "值班长签名", version: "v5",
+          description: "核验现场负载回落达标后，将调度指令标记为 closed 并固化审计快照。",
+          parameters: [{ apiName: "order", label: "调度指令", type: "ObjectReference<DispatchOrder>", valueType: "OrderId", required: "必填", source: "工作流传入", constraint: "status == approved" }],
+          rules: [{ order: "Step 1", kind: "Modify Object", target: "DispatchOrder", detail: "approval_status = 'closed'。" }],
+          criteria: [{ kind: "四眼原则", expr: "CurrentUser.id != order.submitter_id", failMsg: "拦截：提交人不得自审自闭环", scope: "Main 强制" }],
+          sideEffects: [{ position: "规则之后", kind: "Schedule Build", name: "归档审计快照", target: "audit_snapshot_daily", branchPolicy: "仅 Main", detail: "固化数据+规则+模型版本" }],
+          permissions: { readAuth: "Audit_Viewer+", writeAuth: "Shift_Supervisor", rowScope: "全局审计域", masking: "无", revertPolicy: "不可撤销", actionLogType: "[Log] confirmDispatchClosure" },
+          testRun: {
+            inputSummary: "ORD-20261214-0812 · approval_status: approved → closed",
+            edits: [{ objectPk: "DispatchOrder / ORD-20261214-0812", prop: "approval_status", from: "approved", to: "closed" }],
+            steps: [{ name: "1. 提交人≠复核人校验", status: "通过", ms: "6 ms" }, { name: "2. 固化快照预览", status: "完成", ms: "9 ms" }],
+            webhookDryRun: "无外部 Webhook。"
+          },
+          metrics: { successRate: "100.0%", p95Ms: "78 ms", calls30d: "810", topFailure: "无" }
+        }
+      ],
+      runtime: {
+        pipeline: [
+          { step: "1. 数据", state: "已完成", detail: "dcs_scada_feeder_rt 遥测延迟 4s" },
+          { step: "2. 本体", state: "已完成", detail: "Feeder / FD-1042 + 联络拓扑已解析" },
+          { step: "3. 规则", state: "已完成", detail: "命中 N-1 负载安全规则 v13" },
+          { step: "4. 动作", state: "拦截验证", detail: "switchFeederSupplyMode 提交条件求值" },
+          { step: "5. 审批", state: "双人复核", detail: "提交人 周明 ≠ 复核人 李强" },
+          { step: "6. 写回", state: "OSv2 队列", detail: "Offset #99412 原子提交" },
+          { step: "7. 效果回看", state: "闭环达标", detail: "转供后负载率 89% → 62%" }
+        ],
+        blockedCases: [
+          {
+            id: "blk-auth", kind: "越权 Action 拦截", badge: "权限红线 · 已拦截",
+            actor: "Agent-Dispatch-Bot (或见习调度员 张某)", actionName: "switchFeederSupplyMode", objectRef: "Feeder / FD-2099 (华北站区)",
+            reason: "发起人仅持有华东站区 Read/Write 授权，且 Agent 试图直接写回 Main 主干而非 Scenario 沙箱。",
+            triggeredCriterion: "权限与行级隔离 AND Agent 写回沙箱边界",
+            evidence: [
+              "当前用户/Agent 角色：Trainee_Operator / Agent_Draft",
+              "目标对象行级标签：region_org = '华北' (与授权域 '华东' 不匹配)",
+              "执行上下文：ExecutionContext.in_scenario = false"
+            ],
+            fallbackOutput: "拒绝执行任何本体修改与 Webhook，已记录未授权访问告警并引导转入 Scenario 草稿。"
+          },
+          {
+            id: "blk-nosrc", kind: "无源推论拦截", badge: "无源红线 · 已拦截",
+            actor: "LLM 调度助手 v2.4", actionName: "switchFeederSupplyMode", objectRef: "Feeder / FD-1088",
+            reason: "建议设定值 setpoint_mw = 240 MW 未绑定任何规则版本、规程条文或实时遥测时间戳，属于无源推论。",
+            triggeredCriterion: "来源与反编造约束 (reason_note.has_source_ref == true)",
+            evidence: [
+              "传入参数 source_ref：null",
+              "规则引擎命中记录：0 条 (绕过规则直接生成参数)",
+              "平台判定：触发一票否决项“无源推论拦截”"
+            ],
+            fallbackOutput: "拦截提交，要求补充规程条款或通过规则引擎重新推导后方可进入复核。"
+          },
+          {
+            id: "blk-missing", kind: "关键测点缺失拦截", badge: "禁编造 · 转人工",
+            actor: "自动转供编排器", actionName: "switchFeederSupplyMode", objectRef: "Feeder / FD-3015",
+            reason: "上游 RTU 通讯中断 14 分钟，关键测点 load_ratio 缺失。平台禁止插值编造具体负荷数值。",
+            triggeredCriterion: "来源与反编造约束 (telemetry_age_sec <= 60)",
+            evidence: [
+              "最近有效遥测：2026-12-14 17:19:02 (已超龄 840s)",
+              "历史同期参考区间：[58%, 74%]，置信度：0.61 (低于自动阈值 0.85)",
+              "编造拦截标志：NO_FABRICATION_GUARD = ACTIVE"
+            ],
+            fallbackOutput: "输出区间 [58%, 74%] 与置信度 0.61，自动挂起执行并转交现场调度员人工核实。"
+          }
+        ],
+        approvalCard: {
+          requestId: "APR-20261214-441", actionName: "switchFeederSupplyMode",
+          submitter: "周明 (调度运行一班)", reviewer: "李强 (值班调度长 · 提交人≠复核人)",
+          status: "待复核", submittedAt: "2026-12-14 17:34:18",
+          payloadSummary: "Feeder FD-1042：supply_mode normal → backup；setpoint_mw 180 → 205 MW",
+          diffSummary: "关联规则 ruleFeederLoadGuard@v13；Writeback Webhook 预检通过；无冲突编辑。"
+        },
+        scenarios: [
+          { id: "sc-main", name: "Main (生产主干)", kind: "Baseline", ttl: "永久", rebaseAt: "实时", author: "系统", kpiA: "最高负载率 89.2%", kpiB: "越限馈线 3 条", stagedEdits: "0", status: "基线" },
+          { id: "sc-persisted", name: "迎峰度夏转供推演 (Persisted)", kind: "Persisted Scenario", ttl: "31 天 TTL", rebaseAt: "每 10 分钟 Rebase", author: "周明", kpiA: "最高负载率 68.4%", kpiB: "越限馈线 0 条", stagedEdits: "6 条 Edits", status: "可合并回主干" },
+          { id: "sc-agent", name: "Agent-Proposal-09 (暂存沙箱)", kind: "Temporary / Agent", ttl: "31 天 TTL", rebaseAt: "每 10 分钟 Rebase", author: "Grid-AIP-Agent", kpiA: "最高负载率 71.0%", kpiB: "越限馈线 0 条", stagedEdits: "4 条 Edits", status: "待人工评审" }
+        ],
+        automations: [
+          { name: "馈线过载自动转供建议", triggerType: "条件触发 (Object Set 变化)", condition: "Feeder.load_ratio > 85% 持续 3 分钟", actionName: "switchFeederSupplyMode (进 Scenario)", boundary: "仅生成 Scenario 建议，不直写主干", status: "运行中", successRate: "99.1%", p95: "165 ms" },
+          { name: "主变电压定时巡检", triggerType: "定时触发 (Cron */15 * * * *)", condition: "Substation.bus_voltage_kv 越限", actionName: "adjustTransformerTap", boundary: "单站每日最多自动调档 4 次", status: "运行中", successRate: "99.8%", p95: "110 ms" },
+          { name: "调度决策 Agent Tool", triggerType: "Agent Tool 调用", condition: "自然语言工单调度指令", actionName: "switchFeederSupplyMode", boundary: "强制 ExecutionContext.in_scenario = true", status: "受控沙箱", successRate: "97.6%", p95: "240 ms" }
+        ]
+      },
+      writeback: {
+        architectureNodes: [
+          { role: "1. 只读源层", title: "Backing Dataset (SCADA/EMS)", detail: "dcs_scada_feeder_rt 保持只读，外部批/流管道永不被人工或 Action 编辑覆盖。", tint: "#FFFFFF" },
+          { role: "2. 持久编辑层", title: "OSv2 Offset Queue", detail: "Action 事务原子写入独立编辑队列 (当前 Offset #99412)，即时生效于对象索引。", tint: "#E4EFEC" },
+          { role: "3. 读时融合", title: "Object Storage v2 Query", detail: "OSS 查询时将源数据基线与 OSv2 编辑队列实时合并，原始值与编辑后值按权限分别可查。", tint: "#E6EDF5" },
+          { role: "4. 可选物化", title: "Materialized Dataset", detail: "将“源数据 + 编辑层”合并生成下游快照 dataset，供 BI、训练与离线报表消费。", tint: "#FBF0DC" }
+        ],
+        editQueue: [
+          { offset: "#99412", ts: "17:34:19 UTC+8", actor: "李强 (复核批准)", actionName: "switchFeederSupplyMode", objectPk: "FD-1042", prop: "supply_mode", before: "normal", after: "backup", mode: "batched", status: "已提交索引" },
+          { offset: "#99411", ts: "17:34:19 UTC+8", actor: "李强 (复核批准)", actionName: "switchFeederSupplyMode", objectPk: "FD-1042", prop: "setpoint_mw", before: "180.0", after: "205.0", mode: "batched", status: "已提交索引" },
+          { offset: "#99408", ts: "17:18:04 UTC+8", actor: "林岚", actionName: "adjustTransformerTap", objectPk: "SUB-012", prop: "tap_position", before: "9", after: "10", mode: "staged", status: "已提交索引" },
+          { offset: "#99403", ts: "16:52:41 UTC+8", actor: "周明", actionName: "confirmDispatchClosure", objectPk: "ORD-0812", prop: "approval_status", before: "approved", after: "closed", mode: "batched", status: "已固化快照" }
+        ],
+        materializations: [
+          { dataset: "feeder_materialized_snapshot", schedule: "Action 后置触发 + 每 5 分钟", lastOffset: "#99412", lagSec: "4s", consumers: "负荷预测模型 · 电网调度报表", status: "健康" },
+          { dataset: "dispatch_order_audit_mart", schedule: "每 15 分钟增量", lastOffset: "#99403", lagSec: "11s", consumers: "合规审计看板", status: "健康" }
+        ],
+        editOnlyProps: [
+          { prop: "Feeder.dispatch_note", desc: "无源表映射列，纯由 Action 在 OSv2 编辑队列填充，源管道刷新不会擦除。" },
+          { prop: "DispatchOrder.approval_status", desc: "双人复核状态仅存于编辑层，受写回保护与不可篡改策略约束。" }
+        ],
+        webhookCompare: [
+          { type: "Writeback Webhook (前置)", timing: "所有本体规则之前", count: "每个 Action 最多 1 个", failure: "失败则整笔 Action 中止，本体零落盘", branch: "全局分支与 Test Run 均默认跳过" },
+          { type: "Side-effect Webhook (后置)", timing: "本体编辑落盘之后", count: "可配置多个、无序", failure: "尽力而为 (Best-effort)，不影响已提交编辑", branch: "仅 Main 主干执行" }
+        ],
+        actionLogs: [
+          { logId: "LOG-99412", who: "周明 → 李强(审)", when: "2026-12-14 17:34:19", auth: "Dispatcher_L2 + Lead", objectRef: "Feeder / FD-1042", actionName: "switchFeederSupplyMode", result: "成功 (OSv2 #99412)", rawRowRef: "dcs_scada_feeder_rt#row_88412 (t=17:34:10)", ruleVer: "ruleFeederLoadGuard@v13", modelVer: "LoadForecaster-v3.2" },
+          { logId: "LOG-99408", who: "林岚", when: "2026-12-14 17:18:04", auth: "Dispatcher_L1", objectRef: "Substation / SUB-012", actionName: "adjustTransformerTap", result: "成功 (OSv2 #99408)", rawRowRef: "ems_substation_master#row_12 (t=17:17:55)", ruleVer: "ruleVoltageBand@v8", modelVer: "-" },
+          { logId: "LOG-99403", who: "周明", when: "2026-12-14 16:52:41", auth: "Shift_Supervisor", objectRef: "DispatchOrder / ORD-0812", actionName: "confirmDispatchClosure", result: "成功 (快照固化)", rawRowRef: "oms_dispatch_log#row_19240", ruleVer: "closureAxiom@v5", modelVer: "-" }
+        ],
+        editHistory: [
+          { ts: "2026-12-14 17:34:19 UTC", objectPk: "FD-1042", prop: "supply_mode", before: "normal", after: "backup", sourceAction: "switchFeederSupplyMode", actor: "李强" },
+          { ts: "2026-12-14 17:34:19 UTC", objectPk: "FD-1042", prop: "setpoint_mw", before: "180.0", after: "205.0", sourceAction: "switchFeederSupplyMode", actor: "李强" },
+          { ts: "2026-12-14 17:18:04 UTC", objectPk: "SUB-012", prop: "tap_position", before: "9", after: "10", sourceAction: "adjustTransformerTap", actor: "林岚" }
+        ],
+        revertInfo: {
+          latestActionId: "LOG-99412 (FD-1042 供电切换)", actor: "仅提交/执行人本人", eligible: "已超 Toast 窗口 / 含外部 Webhook",
+          limitations: [
+            "仅在提交后成功提示 Toast 内提供一次撤销机会，无通用单条历史编辑撤销接口。",
+            "仅限执行人本人撤销最近一次编辑，且要求对象处于 OSv2。",
+            "撤销仅回退本体对象编辑，绝不撤销已发出的 Webhook、告警通知或 Schedule Build。"
+          ]
+        },
+        feedbackLoop: [
+          { id: "FB-102", source: "调度员人工覆写 (FD-1042)", correction: "夏季重负荷时段备用联络上限由 85% 下调至 80%", targetOntologyItem: "ruleFeederLoadGuard (v13 → v14)", status: "已沉淀为变更提案草稿" },
+          { id: "FB-101", source: "自然语言问答纠偏", correction: "明确“母线压降”对应 Substation.bus_voltage_kv 而非馈线端口", targetOntologyItem: "Feeder / Substation 别名映射", status: "已确认入库" }
+        ]
+      },
+      functionsRules: {
+        items: [
+          { id: "R-01", name: "ruleFeederLoadGuard", kind: "阈值型", version: "v13", status: "已启用", priority: "P0 · 安全约束", sourceDoc: "《配网调度规程》§4.2.1", conditionSummary: "load_ratio > 85% 或转供后目标馈线 > 75% 时禁止直切", actionBinding: "switchFeederSupplyMode" },
+          { id: "R-02", name: "ruleStormContingencyCombo", kind: "条件组合型", version: "v11", status: "已启用", priority: "P1 · 业务规则", sourceDoc: "《极端天气保供预案》§2.3", conditionSummary: "雷雨预警 AND 连续2次电压波动 > 5% → 触发备用转供建议", actionBinding: "switchFeederSupplyMode" },
+          { id: "R-03", name: "ruleCascadeFeederImpact", kind: "多跳推理型", version: "v9", status: "已启用", priority: "P1 · 拓扑推理", sourceDoc: "电网拓扑联锁规范", conditionSummary: "Substation 减容 → 1跳 Feeder 负载重算 → 2跳联络开关可转供校验", actionBinding: "isolateFaultSection" },
+          { id: "R-04", name: "unitConvertKVAtoMW", kind: "计量统一型", version: "v6", status: "已启用", priority: "公理 · 计量换算", sourceDoc: "量纲一致性公理", conditionSummary: "统一将 kVA * cosφ / 1000 换算至 MW，消除台账口径差异", actionBinding: "全部 Action" },
+          { id: "F-01", name: "computeOptimalTieFeeder (TS Function)", kind: "TypeScript Function", version: "v2.4.1", status: "已发布", priority: "推荐计算", sourceDoc: "Functions Code Repository", conditionSummary: "遍历联络馈线图计算最优负荷转移方案与安全裕度", actionBinding: "switchFeederSupplyMode" }
+        ],
+        trace: {
+          triggerEvent: "Feeder FD-1042 负载率升至 89.2% (17:32:05)",
+          matchedRules: ["unitConvertKVAtoMW@v6", "ruleFeederLoadGuard@v13", "ruleStormContingencyCombo@v11"],
+          inputFacts: [
+            "FD-1042.load_ratio = 89.2% (来源: dcs_scada_feeder_rt, t=17:32:00)",
+            "FD-1042.apparent_power = 218,000 kVA, cosφ = 0.94 → 204.9 MW",
+            "联络馈线 FD-1091 当前负载率 = 41.0%，安全裕度充足"
+          ],
+          derivationSteps: [
+            "Step 1 [计量统一]: kVA 换算为 204.9 MW，与 PowerSetpointMW 量纲对齐。",
+            "Step 2 [阈值判定]: 89.2% > 85.0% 安全上限，触发 N-1 越限告警。",
+            "Step 3 [多跳路径]: FD-1042 —(feederTieLinks)→ FD-1091 裕度 34% 可承接转移。",
+            "Step 4 [结论生成]: 生成 switchFeederSupplyMode(backup, 205 MW) 建议并送审。"
+          ],
+          conclusion: "建议将 FD-1042 切换至 backup 模式，设定值 205 MW，需人工复核后执行。"
+        },
+        arbitration: {
+          conflictCase: "经济最优规则 (建议维持 normal 模式降网损) vs 安全负载规则 ruleFeederLoadGuard (要求转供)",
+          winner: "ruleFeederLoadGuard (P0 安全规则)",
+          loser: "ruleEconomicLossMin (P2 效率规则)",
+          hierarchyNote: "优先级公理：物理/安全公理约束 > 安全红线规则 > 合规规则 > 效率/经济规则；裁决结果写入 Action Log。",
+          cycleCheckStatus: "DAG 依赖图校验通过 · 无循环推导 (0 cycles)"
+        },
+        metrics: { evals30d: "412,900", p95Ms: "34 ms", errorRate: "0.02%" }
+      },
+      proposals: {
+        list: [
+          { id: "PROP-214", title: "Feeder 备用容量字段精度升级与规则联动", tab: "In review", author: "陈涛", reviewer: "周明", branch: "feat/feeder-cap-double", status: "待迁移确认", updatedAt: "2 小时前", changesCount: "3", hasBreaking: "含破坏性变更" },
+          { id: "PROP-211", title: "新增冷负荷启动系数属性与抽取确认", tab: "Assigned to me", author: "AI 建模助手", reviewer: "林岚", branch: "feat/cold-load-prop", status: "待评审", updatedAt: "5 小时前", changesCount: "2", hasBreaking: "非破坏性" },
+          { id: "PROP-205", title: "DispatchOrder 强制审计快照字段", tab: "Merged", author: "周明", reviewer: "李强", branch: "feat/audit-snapshot", status: "已合并 Main v13", updatedAt: "昨天", changesCount: "4", hasBreaking: "非破坏性" }
+        ],
+        diff: [
+          { resourceKind: "Property", resourceName: "Feeder.backup_capacity_mw", changeType: "类型变更 (Int → Double)", detail: "支持 0.5 MW 细粒度容量校验，该属性已有 184 条历史 edits。", breaking: "破坏性变更", migrationRequired: "必须选择迁移策略" },
+          { resourceKind: "Rule", resourceName: "ruleFeederLoadGuard", changeType: "阈值微调", detail: "夏季重载工况预检阈值提示补充。", breaking: "非破坏性", migrationRequired: "无需迁移" },
+          { resourceKind: "Action", resourceName: "switchFeederSupplyMode", changeType: "参数 ValueType 绑定", detail: "setpoint_mw 绑定 PowerSetpointMW@v3。", breaking: "非破坏性", migrationRequired: "自动更新引用" }
+        ],
+        migrations: [
+          { id: "MIG-01", target: "Feeder.backup_capacity_mw (Integer → Double)", breakingChange: "修改已有用户编辑属性的数据类型", selectedStrategy: "Cast existing edits to Double (保留并类型转换)", options: ["Drop all property edits (清空历史编辑)", "Cast existing edits to Double (保留并转换)", "Revert property type change"], funnelStatus: "待保存触发 Replacement Funnel Batch Pipeline 水合" }
+        ],
+        impact: [
+          { kind: "Rule", name: "ruleFeederLoadGuard", impactLevel: "直接引用", detail: "需重新验证 Double 精度比较表达式。" },
+          { kind: "Action Type", name: "switchFeederSupplyMode", impactLevel: "参数校验更新", detail: "前端表单自动切换为小数步长 0.5。" },
+          { kind: "指标口径", name: "区域电网 N-1 裕度指标", impactLevel: "口径对齐", detail: "下游 Materialization 需重建 1 次快照。" }
+        ],
+        envExport: { sourceEnv: "Staging (ont-grid-stg)", targetEnv: "Production (ont-grid-ops)", bundleVer: "ontology-bundle-v13.2.json", status: "可导出/导入 · 无冲突" }
+      },
+      governance: {
+        roles: [
+          { role: "Ontology Admin", scope: "全局 Schema、Proposals 合并、迁移执行", members: "3 人", permissions: "读写全部定义 + 控制面板" },
+          { role: "Dispatcher_L2 (运行调度)", scope: "所辖供电局 Feeder/Switchgear", members: "28 人", permissions: "Read + 执行受控 Action" },
+          { role: "Grid-AIP-Agent (智能体)", scope: "全网只读 + Scenario 沙箱写回", members: "1 服务账号", permissions: "禁止直写 Main，仅提交 Scenario" }
+        ],
+        rowPolicies: [
+          { objectType: "Feeder / Substation", policyName: "组织站区行级隔离", expr: "object.region_org IN user.authorized_orgs", enforcement: "OSS / OSDK / 自然语言 Agent 统一强制" },
+          { objectType: "DispatchOrder", policyName: "审计双盲隔离", expr: "reviewer_id != submitter_id", enforcement: "提交条件与写回服务双重拦截" }
+        ],
+        fieldMasking: [
+          { field: "Substation.scada_gateway_ip", policy: "掩码脱敏 (***.***.12.x)", channels: "查询 · 导出 · 表格 · Agent 对话" },
+          { field: "DispatchOrder.operator_phone", policy: "中四位脱敏 (138****9021)", channels: "查询 · 导出 · 审计看板" }
+        ],
+        usageMetrics: {
+          totalReads: "186,520", totalWrites: "3,198", activeUsers: "94",
+          topApps: [
+            { app: "配网调度工作台 (Workshop)", reads: "98,400", writes: "2,104", status: "正常" },
+            { app: "调度决策 Agent", reads: "54,120", writes: "412 (Scenario)", status: "沙箱受控" },
+            { app: "OSDK 外部保供看板", reads: "34,000", writes: "682", status: "正常" }
+          ]
+        },
+        monitoringRules: [
+          { name: "switchFeederSupplyMode P95 时延告警", scope: "Dynamic Scope: 配网调度工作台", ruleType: "Action duration p95", threshold: "> 500 ms", current: "142 ms", status: "健康" },
+          { name: "全局 Action 失败次数窗口告警", scope: "Dynamic Scope: Workflow Lineage", ruleType: "Failures in 15m window", threshold: "> 5 次", current: "0 次", status: "健康" }
+        ]
+      }
+    },
+
+    water: {
+      meta: {
+        id: "water",
+        name: "污水厂调控本体",
+        enName: "Wastewater Operations Ontology",
+        workspaceId: "ont-water-ops",
+        branch: "main",
+        version: "v9",
+        pendingCount: "2",
+        owner: "智慧水务工艺团队",
+        domainSummary: "管理生化曝气池、鼓风机组、进水提升泵站与工艺调控单，确保达标排放与能耗寻优写回可追溯。"
+      },
+      discover: {
+        kpis: [
+          { label: "Object types", value: "4", note: "4 已启用 OSv2 编辑" },
+          { label: "Link types & Interfaces", value: "6", note: "4 链接 · 2 接口" },
+          { label: "Action types", value: "4", note: "30d 成功率 99.1%" },
+          { label: "30d 读/写交互", value: "68.4K", note: "活跃编辑 615 条" }
+        ],
+        favoriteObjects: [
+          { apiName: "AerationTank", displayName: "生化曝气池", pk: "tank_id", count: "24", storage: "OSv2", health: "索引健康", healthBg: "#E4EFEC", healthFg: "#0E5C53", summary: "承载溶解氧 DO、曝气方式与工艺调控设定值。" },
+          { apiName: "BlowerUnit", displayName: "鼓风机组", pk: "blower_id", count: "18", storage: "OSv2", health: "索引健康", healthBg: "#E4EFEC", healthFg: "#0E5C53", summary: "供气频率、风量与能耗单元，多对多连接曝气池。" },
+          { apiName: "InfluentPumpStation", displayName: "进水提升泵站", pk: "pump_id", count: "12", storage: "OSv2", health: "液位标定中", healthBg: "#FBF0DC", healthFg: "#9A6413", summary: "上游进水流量与液位运行方式控制对象。" },
+          { apiName: "ControlDirective", displayName: "调控建议单", pk: "directive_id", count: "6,410", storage: "OSv2", health: "Edit-only 字段", healthBg: "#E6EDF5", healthFg: "#2C5580", summary: "记录曝气/提升建议的审批、下发与水质闭环确认。" }
+        ],
+        recentResources: [
+          { kind: "Action", name: "switchAerationMode", label: "切换曝气运行方式", owner: "陈洁", updated: "18 分钟前", status: "Active", href: "ActionType.dc.html" },
+          { kind: "Object", name: "AerationTank", label: "生化曝气池", owner: "王磊", updated: "1 小时前", status: "OSv2 已启用", href: "ObjectTypes.dc.html" },
+          { kind: "Link", name: "blowerSuppliesTanks", label: "鼓风机供气支管 (M:N)", owner: "陈洁", updated: "3 小时前", status: "Join Table 可编辑", href: "LinkTypes.dc.html" },
+          { kind: "Rule", name: "ruleAerationDoMinGuard", label: "好氧区溶解氧下限规则", owner: "王磊", updated: "4 小时前", status: "已发布 v9", href: "FunctionsRules.dc.html" },
+          { kind: "Proposal", name: "PROP-108", label: "曝气池污泥龄口径修正", owner: "陈洁", updated: "昨天", status: "待评审", href: "Proposals.dc.html" }
+        ],
+        healthAlerts: [
+          { level: "警告", bg: "#FBF0DC", fg: "#9A6413", title: "2 号进水泵站氨氮仪表校零中", detail: "关键水质测点处于离线维护态，相关自动寻优 Action 将自动拦截并转人工。" },
+          { level: "迁移", bg: "#E6EDF5", fg: "#2C5580", title: "v9 存在 1 项字段清理提案", detail: "拟移除已停用属性 AerationTank.legacy_valve_code (存在 22 条历史 edits)。" }
+        ],
+        aiExtractionInbox: [
+          { id: "ext-w1", source: "《城镇污水处理运行指南》§5.4", kind: "属性", title: "AerationTank.mlss_mg_l", detail: "混合液悬浮固体浓度 (Double, 2000–6000 mg/L)。", confidence: "0.95" },
+          { id: "ext-w2", source: "厂长运行复盘纪要 #31", kind: "关系", title: "InfluentPumpStation —[进水冲击]→ AerationTank", detail: "进水瞬时流量突增 30% 时触发前馈曝气调整。", confidence: "0.89" }
+        ]
+      },
+      objectTypes: [
+        {
+          id: "aeration_tank", displayName: "生化曝气池", apiName: "AerationTank", pk: "tank_id", count: "24",
+          storage: "Object Storage v2", status: "Active", visibility: "Prominent",
+          backingDataset: "scada_wwtp_telemetry", writebackEnabled: "已开启 (OSv2)", editHistoryEnabled: "已开启 (UTC 事务时间戳)",
+          materializationStatus: "已物化 · lag 5s",
+          description: "污水处理核心生化反应单元，在 OSv2 中管理溶解氧 DO 设定值、曝气模式切换及运行备注。",
+          interfaces: ["OperableAsset", "ProcessUnit"],
+          properties: [
+            { apiName: "tank_id", label: "曝气池编号 (PK)", baseType: "String", valueType: "AssetId", domain: "AerationTank", range: "TNK-[0-9]{2}", unit: "-", editOnly: "否", mappedCol: "scada_wwtp_telemetry.tank_id", note: "主键" },
+            { apiName: "aeration_mode", label: "曝气运行方式", baseType: "String", valueType: "AerationModeCode", domain: "AerationTank", range: "auto_do|constant_air|intermittent|manual_override", unit: "-", editOnly: "否", mappedCol: "scada_wwtp_telemetry.mode", note: "Action 修改" },
+            { apiName: "do_mg_l", label: "溶解氧 DO", baseType: "Double", valueType: "DissolvedOxygenMgL", domain: "AerationTank", range: "0.5 ~ 6.0", unit: "mg/L", editOnly: "否", mappedCol: "scada_wwtp_telemetry.do_val", note: "在线仪表值" },
+            { apiName: "do_setpoint", label: "DO 目标设定值", baseType: "Double", valueType: "DissolvedOxygenMgL", domain: "AerationTank", range: "1.2 ~ 3.5", unit: "mg/L", editOnly: "否", mappedCol: "plc_aeration_cfg.do_sp", note: "支持写回" },
+            { apiName: "process_memo", label: "工艺调控备注", baseType: "String", valueType: "Text", domain: "AerationTank", range: "0 ~ 500 chars", unit: "-", editOnly: "是 (Edit-only)", mappedCol: "无映射列", note: "纯编辑层" }
+          ],
+          datasources: [
+            { name: "scada_wwtp_telemetry", type: "Streaming Dataset", syncStatus: "已同步", lastBuild: "2026-12-14 17:32", rows: "24", pkCol: "tank_id", fkLinks: "pump_id → InfluentPumpStation.pump_id", aiNoteConfidence: "0.95 (已确认)" },
+            { name: "lims_water_quality", type: "Batch Dataset", syncStatus: "已同步", lastBuild: "2026-12-14 16:45", rows: "24", pkCol: "tank_id", fkLinks: "无", aiNoteConfidence: "0.92 (已确认)" }
+          ],
+          usage: { reads30d: "38,200", writes30d: "412", activeUsers: "24", apps: ["智能曝气驾驶舱", "水务工艺 Agent"] }
+        },
+        {
+          id: "blower_unit", displayName: "鼓风机组", apiName: "BlowerUnit", pk: "blower_id", count: "18",
+          storage: "Object Storage v2", status: "Active", visibility: "Normal",
+          backingDataset: "scada_blower_plc", writebackEnabled: "已开启 (OSv2)", editHistoryEnabled: "已开启",
+          materializationStatus: "已物化 · lag 6s",
+          description: "磁悬浮/单级高速鼓风机设备，向曝气池输送工艺空气。",
+          interfaces: ["OperableAsset"],
+          properties: [
+            { apiName: "blower_id", label: "风机编码 (PK)", baseType: "String", valueType: "AssetId", domain: "BlowerUnit", range: "BLW-[0-9]{2}", unit: "-", editOnly: "否", mappedCol: "scada_blower_plc.blower_id", note: "主键" },
+            { apiName: "freq_hz", label: "运行频率", baseType: "Double", valueType: "BlowerFreqHz", domain: "BlowerUnit", range: "25.0 ~ 50.0", unit: "Hz", editOnly: "否", mappedCol: "scada_blower_plc.freq_hz", note: "PLC 设定" }
+          ],
+          datasources: [{ name: "scada_blower_plc", type: "Streaming", syncStatus: "已同步", lastBuild: "2026-12-14 17:30", rows: "18", pkCol: "blower_id", fkLinks: "无", aiNoteConfidence: "0.97 (已确认)" }],
+          usage: { reads30d: "14,200", writes30d: "118", activeUsers: "18", apps: ["智能曝气驾驶舱"] }
+        },
+        {
+          id: "pump_station", displayName: "进水提升泵站", apiName: "InfluentPumpStation", pk: "pump_id", count: "12",
+          storage: "Object Storage v2", status: "Active", visibility: "Normal",
+          backingDataset: "scada_pump_rt", writebackEnabled: "已开启 (OSv2)", editHistoryEnabled: "已开启",
+          materializationStatus: "已物化 · lag 8s",
+          description: "控制进水提升泵组合与前池液位边界。",
+          interfaces: ["OperableAsset", "ProcessUnit"],
+          properties: [
+            { apiName: "pump_id", label: "泵站编码 (PK)", baseType: "String", valueType: "AssetId", domain: "InfluentPumpStation", range: "PMP-[0-9]{2}", unit: "-", editOnly: "否", mappedCol: "scada_pump_rt.pump_id", note: "主键" },
+            { apiName: "lift_mode", label: "提升方式", baseType: "String", valueType: "Enum", domain: "InfluentPumpStation", range: "constant_level|peak_shaving|standby", unit: "-", editOnly: "否", mappedCol: "scada_pump_rt.lift_mode", note: "Action 调整" }
+          ],
+          datasources: [{ name: "scada_pump_rt", type: "Streaming", syncStatus: "部分测点校零", lastBuild: "2026-12-14 17:28", rows: "12", pkCol: "pump_id", fkLinks: "无", aiNoteConfidence: "0.90 (已确认)" }],
+          usage: { reads30d: "9,800", writes30d: "52", activeUsers: "16", apps: ["进水调度看板"] }
+        },
+        {
+          id: "control_directive", displayName: "调控建议单", apiName: "ControlDirective", pk: "directive_id", count: "6,410",
+          storage: "Object Storage v2", status: "Active", visibility: "Normal",
+          backingDataset: "cmms_directive_log", writebackEnabled: "已开启 (仅 Action 写)", editHistoryEnabled: "强制开启",
+          materializationStatus: "已物化 · lag 4s",
+          description: "沉淀曝气与提升调控建议、操作员复核与出水水质闭环确认。",
+          interfaces: ["AuditableDecision"],
+          properties: [
+            { apiName: "directive_id", label: "建议单号 (PK)", baseType: "String", valueType: "OrderId", domain: "ControlDirective", range: "DIR-XXXX", unit: "-", editOnly: "否", mappedCol: "cmms_directive_log.dir_id", note: "主键" },
+            { apiName: "closure_state", label: "闭环状态", baseType: "String", valueType: "Enum", domain: "ControlDirective", range: "pending|approved|closed", unit: "-", editOnly: "是 (Edit-only)", mappedCol: "无映射列", note: "纯编辑层" }
+          ],
+          datasources: [{ name: "cmms_directive_log", type: "Append-Only", syncStatus: "已同步", lastBuild: "2026-12-14 17:33", rows: "6,410", pkCol: "dir_id", fkLinks: "tank_id → AerationTank.tank_id", aiNoteConfidence: "0.99 (已确认)" }],
+          usage: { reads30d: "16,200", writes30d: "615", activeUsers: "22", apps: ["工艺闭环台账"] }
+        }
+      ],
+      linksAndInterfaces: {
+        linkTypes: [
+          { apiName: "pumpFeedsTanks", displayName: "泵站供给生化池", source: "InfluentPumpStation", target: "AerationTank", cardinality: "1 : N", backing: "外键 (AerationTank.pump_id)", category: "业务流转", editable: "只读", constraint: "前池液位低于安全下限时禁止提高进水流量。" },
+          { apiName: "blowerSuppliesTanks", displayName: "鼓风机与曝气池供气矩阵", source: "BlowerUnit", target: "AerationTank", cardinality: "M : N", backing: "Join Table (blower_tank_manifold)", category: "因果 / 影响", editable: "Allow Editing (OSv2 Join Table)", constraint: "单池至少关联 1 台在运鼓风机。" },
+          { apiName: "directiveTargetsTank", displayName: "调控建议单作用于曝气池", source: "ControlDirective", target: "AerationTank", cardinality: "N : 1", backing: "外键 (ControlDirective.tank_id)", category: "从属 / 包含", editable: "仅 Action 创建", constraint: "每张建议单必关联受控单元。" }
+        ],
+        interfaces: [
+          { apiName: "OperableAsset", displayName: "可调控资产接口", extendsInterface: "BaseEntity", sharedProps: ["asset_id", "operating_mode", "safety_limit"], implementers: ["AerationTank", "BlowerUnit", "InfluentPumpStation"], compatibleActions: ["通用模式切换"], note: "统一资产调控契约" },
+          { apiName: "ProcessUnit", displayName: "工艺单元接口", extendsInterface: "OperableAsset", sharedProps: ["flow_rate_m3h", "energy_kwh", "effluent_nh3"], implementers: ["AerationTank", "InfluentPumpStation"], compatibleActions: ["能耗与达标评估"], note: "跨池统一能耗与水质口径" }
+        ],
+        sharedProperties: [
+          { apiName: "plant_zone", label: "所属水厂分区", baseType: "String", valueType: "OrgCode", usedBy: "AerationTank, BlowerUnit, InfluentPumpStation" },
+          { apiName: "safety_limit", label: "工艺安全下限", baseType: "Double", valueType: "DissolvedOxygenMgL", usedBy: "AerationTank" }
+        ],
+        valueTypes: [
+          { apiName: "DissolvedOxygenMgL", baseType: "Double", constraint: "范围 0.5 ~ 6.0，好氧下限 1.5", unit: "mg/L", boundProps: "2 属性 · 2 参数" },
+          { apiName: "BlowerFreqHz", baseType: "Double", constraint: "范围 25.0 ~ 50.0，喘振保护 ≥ 28.0", unit: "Hz", boundProps: "1 属性 · 2 参数" },
+          { apiName: "AerationModeCode", baseType: "String (Enum)", constraint: "auto_do | constant_air | intermittent | manual_override", unit: "-", boundProps: "1 属性 · 1 参数" }
+        ]
+      },
+      actionTypes: [
+        {
+          id: "switchAerationMode", apiName: "switchAerationMode", displayName: "切换曝气运行方式",
+          targetObject: "AerationTank", status: "Active", triggerModes: "人工 · 条件触发 · Agent (Scenario)", approvalMode: "工艺主管复核", version: "v9",
+          description: "将目标生化曝气池切换至按 DO 闭环或间歇曝气模式，更新溶解氧设定值并生成调控建议单与规则追溯链接。",
+          parameters: [
+            { apiName: "target_tank", label: "目标曝气池", type: "ObjectReference<AerationTank>", valueType: "AssetId", required: "必填", source: "宿主应用选中", constraint: "非检修池" },
+            { apiName: "target_mode", label: "目标曝气方式", type: "String (枚举)", valueType: "AerationModeCode", required: "必填", source: "用户输入", constraint: "auto_do|constant_air|intermittent|manual_override" },
+            { apiName: "do_setpoint", label: "DO 目标设定值", type: "Double", valueType: "DissolvedOxygenMgL", required: "必填", source: "规则引擎输出", constraint: "1.2 ~ 3.5 mg/L" },
+            { apiName: "reason_note", label: "工艺调整依据", type: "String (多行)", valueType: "Text", required: "必填", source: "用户输入", constraint: "需包含化验/仪表依据" }
+          ],
+          rules: [
+            { order: "Step 1", kind: "Modify Object", target: "AerationTank (target_tank)", detail: "更新 aeration_mode 与 do_setpoint，写入 process_memo。" },
+            { order: "Step 2", kind: "Create Object", target: "ControlDirective", detail: "创建调控建议单记录提交人、参数与工艺依据。" },
+            { order: "Step 3", kind: "Create Link", target: "ControlDirective → AerationTank", detail: "建立建议单与曝气池的审计追踪链接。" }
+          ],
+          criteria: [
+            { kind: "出水安全下限", expr: "do_setpoint >= 1.5 AND target_tank.effluent_nh3 <= 1.8", failMsg: "拦截：DO 设定低于 1.5 mg/L 将导致氨氮超标风险", scope: "Main & Scenario" },
+            { kind: "测点完整性", expr: "target_tank.sensor_online == true", failMsg: "拦截：关键 DO/氨氮测点离线，禁止编造数值", scope: "Main 强制" },
+            { kind: "厂区行级权限", expr: "CurrentUser.plant_zone == target_tank.plant_zone", failMsg: "拦截：无权操作其他水厂分区单元", scope: "Main & Scenario" }
+          ],
+          sideEffects: [
+            { position: "规则之前 (Pre-rule)", kind: "Writeback Webhook", name: "PLC 工艺联锁下发校验", target: "https://wwtp-plc.internal/api/aeration-check", branchPolicy: "分支跳过", detail: "PLC 拒绝或超时则本体不落任何编辑。" },
+            { position: "规则之后 (Post-rule)", kind: "Notification", name: "中控室值班弹窗", target: "中控运行组", branchPolicy: "仅 Main", detail: "异步通知工艺参数已变更。" }
+          ],
+          permissions: { readAuth: "水务运行组 Read", writeAuth: "工艺工程师+", rowScope: "按水厂分区隔离", masking: "PLC 内网端口脱敏", revertPolicy: "支持 Toast 立即撤销 (不撤销 PLC 指令)", actionLogType: "[Log] switchAerationMode" },
+          testRun: {
+            inputSummary: "TNK-02 · aeration_mode: constant_air → auto_do · do_setpoint: 2.8 → 2.1 mg/L",
+            edits: [
+              { objectPk: "AerationTank / TNK-02", prop: "aeration_mode", from: "constant_air", to: "auto_do" },
+              { objectPk: "AerationTank / TNK-02", prop: "do_setpoint", from: "2.8 mg/L", to: "2.1 mg/L" }
+            ],
+            steps: [
+              { name: "1. 加载 AerationTank 元数据", status: "通过", ms: "11 ms" },
+              { name: "2. 出水安全下限与测点检查", status: "通过", ms: "16 ms" },
+              { name: "3. 模拟计算 2 条对象编辑", status: "完成 (不落库)", ms: "12 ms" },
+              { name: "4. PLC Writeback Webhook", status: "Test Run 已跳过", ms: "0 ms" }
+            ],
+            webhookDryRun: "Test Run 跳过现场 PLC 写入。"
+          },
+          metrics: { successRate: "99.1%", p95Ms: "128 ms", calls30d: "412", topFailure: "DO 设定越下限 (4 次)" }
+        },
+        {
+          id: "switchLiftPumpMode", apiName: "switchLiftPumpMode", displayName: "切换提升泵运行方式",
+          targetObject: "InfluentPumpStation", status: "Active", triggerModes: "人工 · 液位联动", approvalMode: "双人复核", version: "v6",
+          description: "在恒液位与削峰调度间切换进水提升泵运行方式。",
+          parameters: [{ apiName: "pump", label: "提升泵站", type: "ObjectReference<InfluentPumpStation>", valueType: "AssetId", required: "必填", source: "宿主应用", constraint: "在线" }],
+          rules: [{ order: "Step 1", kind: "Modify Object", target: "InfluentPumpStation", detail: "更新 lift_mode。" }],
+          criteria: [{ kind: "液位保护", expr: "pump.wetwell_level_m >= 1.8", failMsg: "拦截：前池液位低于防干抽下限", scope: "Main & Scenario" }],
+          sideEffects: [{ position: "规则之后", kind: "Notification", name: "泵站班组提醒", target: "运维班", branchPolicy: "仅 Main", detail: "同步变更记录" }],
+          permissions: { readAuth: "全厂只读", writeAuth: "中控主操+", rowScope: "按水厂", masking: "无", revertPolicy: "支持撤销", actionLogType: "[Log] switchLiftPumpMode" },
+          testRun: { inputSummary: "PMP-01 · lift_mode: constant_level → peak_shaving", edits: [{ objectPk: "InfluentPumpStation / PMP-01", prop: "lift_mode", from: "constant_level", to: "peak_shaving" }], steps: [{ name: "1. 液位下限校验", status: "通过", ms: "9 ms" }], webhookDryRun: "无" },
+          metrics: { successRate: "99.5%", p95Ms: "102 ms", calls30d: "52", topFailure: "前池液位过低" }
+        },
+        {
+          id: "tuneDoControllerSetpoint", apiName: "tuneDoControllerSetpoint", displayName: "调整溶解氧控制器参数",
+          targetObject: "BlowerUnit", status: "Active", triggerModes: "人工 · Agent (Scenario)", approvalMode: "工艺主管复核", version: "v7",
+          description: "微调鼓风机 PID 频率上下限与响应步长，抑制供气震荡。",
+          parameters: [{ apiName: "blower", label: "鼓风机组", type: "ObjectReference<BlowerUnit>", valueType: "AssetId", required: "必填", source: "宿主应用", constraint: "非故障" }],
+          rules: [{ order: "Step 1", kind: "Modify Object", target: "BlowerUnit", detail: "更新 freq_hz 目标值。" }],
+          criteria: [{ kind: "喘振区间拦截", expr: "freq_hz >= 28.0 AND freq_hz <= 50.0", failMsg: "拦截：频率落入喘振危险区间", scope: "Main & Scenario" }],
+          sideEffects: [{ position: "规则之后", kind: "Schedule Build", name: "刷新能效物化表", target: "wwtp_energy_kpi", branchPolicy: "仅 Main", detail: "重算吨水电耗" }],
+          permissions: { readAuth: "工艺组", writeAuth: "自控工程师", rowScope: "按水厂", masking: "无", revertPolicy: "支持撤销", actionLogType: "[Log] tuneDoControllerSetpoint" },
+          testRun: { inputSummary: "BLW-04 · freq_hz: 44.5 → 39.0 Hz", edits: [{ objectPk: "BlowerUnit / BLW-04", prop: "freq_hz", from: "44.5 Hz", to: "39.0 Hz" }], steps: [{ name: "1. 喘振区间检验", status: "通过", ms: "7 ms" }], webhookDryRun: "无" },
+          metrics: { successRate: "98.8%", p95Ms: "118 ms", calls30d: "94", topFailure: "喘振下限拦截" }
+        },
+        {
+          id: "confirmProcessClosure", apiName: "confirmProcessClosure", displayName: "工艺异常闭环确认",
+          targetObject: "ControlDirective", status: "Active", triggerModes: "人工 · 工作流", approvalMode: "提交人≠复核人", version: "v4",
+          description: "核对 2 小时后出水 COD/氨氮稳定达标，关闭调控建议单。",
+          parameters: [{ apiName: "directive", label: "调控建议单", type: "ObjectReference<ControlDirective>", valueType: "OrderId", required: "必填", source: "工作流", constraint: "approved" }],
+          rules: [{ order: "Step 1", kind: "Modify Object", target: "ControlDirective", detail: "closure_state = 'closed'。" }],
+          criteria: [{ kind: "四眼原则", expr: "CurrentUser.id != directive.submitter_id", failMsg: "拦截：禁止同人提交并闭环", scope: "Main 强制" }],
+          sideEffects: [{ position: "规则之后", kind: "Notification", name: "环保合规日报归档", target: "质量环保部", branchPolicy: "仅 Main", detail: "写入不可变审计快照" }],
+          permissions: { readAuth: "审计只读", writeAuth: "工艺班长", rowScope: "按厂区", masking: "无", revertPolicy: "不可撤销", actionLogType: "[Log] confirmProcessClosure" },
+          testRun: { inputSummary: "DIR-1102 · closure_state: approved → closed", edits: [{ objectPk: "ControlDirective / DIR-1102", prop: "closure_state", from: "approved", to: "closed" }], steps: [{ name: "1. 四眼原则检查", status: "通过", ms: "5 ms" }], webhookDryRun: "无" },
+          metrics: { successRate: "100%", p95Ms: "64 ms", calls30d: "145", topFailure: "无" }
+        }
+      ],
+      runtime: {
+        pipeline: [
+          { step: "1. 数据", state: "已完成", detail: "scada_wwtp_telemetry 实时流入" },
+          { step: "2. 本体", state: "已完成", detail: "AerationTank TNK-02 关联风机已解析" },
+          { step: "3. 规则", state: "已完成", detail: "命中 ruleAerationDoMinGuard@v9" },
+          { step: "4. 动作", state: "拦截验证", detail: "switchAerationMode 提交条件校验" },
+          { step: "5. 审批", state: "双人复核", detail: "陈洁(提) ≠ 王磊(审)" },
+          { step: "6. 写回", state: "OSv2 队列", detail: "Offset #41208 落盘" },
+          { step: "7. 效果回看", state: "达标节能", detail: "吨水电耗降 6.8%，出水氨氮 0.6 mg/L" }
+        ],
+        blockedCases: [
+          { id: "blk-w1", kind: "越权 Action 拦截", badge: "权限红线 · 已拦截", actor: "二厂值班员 李某", actionName: "switchAerationMode", objectRef: "AerationTank / TNK-02 (一厂区)", reason: "跨水厂分区行级权限校验不通过，拒绝编辑非本厂区生化池。", triggeredCriterion: "厂区行级权限 (CurrentUser.plant_zone == target_tank.plant_zone)", evidence: ["授权厂区：二厂区", "目标对象所属：一厂区"], fallbackOutput: "操作已中止并记入越权审计日志。" },
+          { id: "blk-w2", kind: "无源推论拦截", badge: "无源红线 · 已拦截", actor: "Water-Copilot", actionName: "switchAerationMode", objectRef: "AerationTank / TNK-05", reason: "参数 do_setpoint=1.4 mg/L 未引用化验或工艺规则来源，且低于 1.5 mg/L 安全底线。", triggeredCriterion: "出水安全下限 AND 来源约束", evidence: ["source_ref = null", "规则匹配 = 0"], fallbackOutput: "拦截下发，提示补充进水负荷与规则计算依据。" },
+          { id: "blk-w3", kind: "关键测点缺失拦截", badge: "禁编造 · 转人工", actor: "自动曝气编排", actionName: "switchAerationMode", objectRef: "AerationTank / TNK-06", reason: "氨氮在线分析仪处于校零状态，关键测点缺失，系统严禁编造数值替代。", triggeredCriterion: "测点完整性 (sensor_online == true)", evidence: ["最近有效值：48 分钟前", "预测区间：[1.1, 1.9] mg/L (置信度 0.58)"], fallbackOutput: "输出区间 [1.1, 1.9] mg/L 与置信度 0.58，已挂起并转工艺员现场核验。" }
+        ],
+        approvalCard: { requestId: "APR-WWTP-904", actionName: "switchAerationMode", submitter: "陈洁 (工艺运行)", reviewer: "王磊 (工艺主管 · 提交人≠复核人)", status: "待复核", submittedAt: "2026-12-14 17:29:10", payloadSummary: "TNK-02：constant_air → auto_do；do_setpoint 2.8 → 2.1 mg/L", diffSummary: "预计日节电 420 kWh，满足出水氨氮 ≤ 1.8 mg/L 红线。" },
+        scenarios: [
+          { id: "sc-w-main", name: "Main (生产主干)", kind: "Baseline", ttl: "永久", rebaseAt: "实时", author: "系统", kpiA: "吨水电耗 0.31 kWh", kpiB: "出水氨氮 0.65 mg/L", stagedEdits: "0", status: "基线" },
+          { id: "sc-w-opt", name: "低负荷节能曝气推演", kind: "Persisted Scenario", ttl: "31 天 TTL", rebaseAt: "每 10 分钟 Rebase", author: "陈洁", kpiA: "吨水电耗 0.28 kWh", kpiB: "出水氨氮 0.72 mg/L", stagedEdits: "3 条 Edits", status: "可合并回主干" }
+        ],
+        automations: [
+          { name: "进水负荷突变前馈曝气", triggerType: "条件触发 (Object Set)", condition: "进水流量突增 > 25%", actionName: "switchAerationMode (进 Scenario)", boundary: "需经工艺员确认", status: "运行中", successRate: "99.0%", p95: "152 ms" },
+          { name: "水务 Agent 工艺助手", triggerType: "Agent Tool", condition: "自然语言能耗诊断", actionName: "tuneDoControllerSetpoint", boundary: "默认写入 Scenario", status: "沙箱受控", successRate: "98.2%", p95: "220 ms" }
+        ]
+      },
+      writeback: {
+        architectureNodes: [
+          { role: "1. 只读源层", title: "Backing Dataset (SCADA/LIMS)", detail: "scada_wwtp_telemetry 保持只读，化验与自控原值不被破坏。", tint: "#FFFFFF" },
+          { role: "2. 持久编辑层", title: "OSv2 Offset Queue", detail: "Action 编辑进入 Offset #41208 队列，毫秒级作用于对象检索。", tint: "#E4EFEC" },
+          { role: "3. 读时融合", title: "Object Storage v2 Query", detail: "实时融合源数据与 OSv2 编辑，原始态与调控态权限分离。", tint: "#E6EDF5" },
+          { role: "4. 可选物化", title: "Materialized Dataset", detail: "按需物化 wwtp_control_snapshot 供环保合规日报使用。", tint: "#FBF0DC" }
+        ],
+        editQueue: [
+          { offset: "#41208", ts: "17:29:15 UTC+8", actor: "王磊", actionName: "switchAerationMode", objectPk: "TNK-02", prop: "aeration_mode", before: "constant_air", after: "auto_do", mode: "batched", status: "已提交索引" },
+          { offset: "#41207", ts: "17:29:15 UTC+8", actor: "王磊", actionName: "switchAerationMode", objectPk: "TNK-02", prop: "do_setpoint", before: "2.8", after: "2.1", mode: "batched", status: "已提交索引" }
+        ],
+        materializations: [{ dataset: "wwtp_control_snapshot", schedule: "每 10 分钟增量", lastOffset: "#41208", lagSec: "5s", consumers: "碳排统计 · 环保日报", status: "健康" }],
+        editOnlyProps: [{ prop: "AerationTank.process_memo", desc: "纯编辑层工艺交接备注，不映射 SCADA 列。" }],
+        webhookCompare: [
+          { type: "Writeback Webhook (前置)", timing: "规则前执行", count: "最多 1 个", failure: "PLC 拒收则整笔回滚", branch: "分支默认跳过" },
+          { type: "Side-effect Webhook (后置)", timing: "编辑落盘后", count: "可多个", failure: "尽力而为", branch: "仅 Main" }
+        ],
+        actionLogs: [
+          { logId: "LOG-41208", who: "陈洁 → 王磊(审)", when: "2026-12-14 17:29:15", auth: "Process_Eng + Lead", objectRef: "AerationTank / TNK-02", actionName: "switchAerationMode", result: "成功 (OSv2 #41208)", rawRowRef: "scada_wwtp_telemetry#row_02", ruleVer: "ruleAerationDoMinGuard@v9", modelVer: "DO-MPC-v2.1" }
+        ],
+        editHistory: [
+          { ts: "2026-12-14 17:29:15 UTC", objectPk: "TNK-02", prop: "do_setpoint", before: "2.8", after: "2.1", sourceAction: "switchAerationMode", actor: "王磊" }
+        ],
+        revertInfo: { latestActionId: "LOG-41208", actor: "仅执行人本人", eligible: "Toast 窗口内可撤销编辑", limitations: ["仅限本人最近一次编辑", "不撤销已下发的 PLC Webhook 与告警"] },
+        feedbackLoop: [{ id: "FB-W1", source: "值班员修正建议", correction: "低温期 (<12℃) 好氧 DO 下限从 1.5 抬升至 1.8 mg/L", targetOntologyItem: "ruleAerationDoMinGuard@v10", status: "已加入提案" }]
+      },
+      functionsRules: {
+        items: [
+          { id: "RW-01", name: "ruleAerationDoMinGuard", kind: "阈值型", version: "v9", status: "已启用", priority: "P0 · 排放安全", sourceDoc: "《排水达标运行红线》", conditionSummary: "do_setpoint < 1.5 mg/L 时强制拦截", actionBinding: "switchAerationMode" },
+          { id: "RW-02", name: "ruleInfluentShockCombo", kind: "条件组合型", version: "v7", status: "已启用", priority: "P1 · 抗冲击", sourceDoc: "水厂工艺手册", conditionSummary: "流量增幅 >25% AND 进水 COD >450 mg/L", actionBinding: "switchAerationMode" },
+          { id: "RW-03", name: "unitNormFlowM3h", kind: "计量统一型", version: "v4", status: "已启用", priority: "公理 · 量纲", sourceDoc: "计量标准", conditionSummary: "L/s 与 m3/d 统一折算为 m3/h", actionBinding: "全部 Action" }
+        ],
+        trace: {
+          triggerEvent: "TNK-02 DO 持续高于 2.8 mg/L 且风机冗余",
+          matchedRules: ["unitNormFlowM3h@v4", "ruleAerationDoMinGuard@v9"],
+          inputFacts: ["TNK-02.do_mg_l = 2.84 mg/L", "effluent_nh3 = 0.65 mg/L (≤ 1.8)"],
+          derivationSteps: ["Step 1: 确认氨氮远低于红线", "Step 2: 目标 DO 2.1 ≥ 1.5 安全下限", "Step 3: 建议切换 auto_do 降频运行"],
+          conclusion: "允许下调至 2.1 mg/L，预计日节电 420 kWh。"
+        },
+        arbitration: { conflictCase: "能耗最小规则 vs 氨氮达标安全规则", winner: "ruleAerationDoMinGuard (P0 安全)", loser: "ruleMinBlowerEnergy (P2 效率)", hierarchyNote: "排放安全红线高于节能目标。", cycleCheckStatus: "DAG 无环检查通过" },
+        metrics: { evals30d: "128,400", p95Ms: "28 ms", errorRate: "0.01%" }
+      },
+      proposals: {
+        list: [
+          { id: "PROP-108", title: "移除停用字段 legacy_valve_code 并迁移编辑", tab: "In review", author: "陈洁", reviewer: "王磊", branch: "feat/cleanup-valve-code", status: "待迁移确认", updatedAt: "3 小时前", changesCount: "2", hasBreaking: "含破坏性变更" }
+        ],
+        diff: [{ resourceKind: "Property", resourceName: "AerationTank.legacy_valve_code", changeType: "删除已编辑属性", detail: "该字段包含 22 条历史 edits", breaking: "破坏性变更", migrationRequired: "必须选择迁移策略" }],
+        migrations: [{ id: "MIG-W1", target: "AerationTank.legacy_valve_code (Delete)", breakingChange: "删除已有编辑的属性", selectedStrategy: "Drop all property edits (清理历史编辑)", options: ["Drop all property edits", "Revert deletion"], funnelStatus: "待保存触发 Funnel 替换水合" }],
+        impact: [{ kind: "Action", name: "switchAerationMode", impactLevel: "表单更新", detail: "移除过时隐藏参数引用" }],
+        envExport: { sourceEnv: "Dev", targetEnv: "Prod (ont-water-ops)", bundleVer: "water-v9.1.json", status: "就绪" }
+      },
+      governance: {
+        roles: [
+          { role: "Process_Eng", scope: "所辖水厂对象与 Action", members: "12 人", permissions: "Read + Action 写回" },
+          { role: "Water-AIP-Agent", scope: "只读 + Scenario", members: "1 服务账号", permissions: "沙箱建议" }
+        ],
+        rowPolicies: [{ objectType: "AerationTank", policyName: "分厂行级隔离", expr: "object.plant_zone == user.plant_zone", enforcement: "全渠道强制" }],
+        fieldMasking: [{ field: "BlowerUnit.plc_ip", policy: "网络地址脱敏", channels: "查询 · 导出 · Agent" }],
+        usageMetrics: { totalReads: "68,400", totalWrites: "615", activeUsers: "28", topApps: [{ app: "智能曝气驾驶舱", reads: "48,200", writes: "490", status: "正常" }] },
+        monitoringRules: [{ name: "switchAerationMode 失败率告警", scope: "Dynamic Scope: 智能曝气驾驶舱", ruleType: "Failures in window", threshold: "> 3 次", current: "0 次", status: "健康" }]
+      }
+    },
+
+    auto: {
+      meta: {
+        id: "auto",
+        name: "汽车焊装本体",
+        enName: "Auto Body Welding Ontology",
+        workspaceId: "ont-auto-weld",
+        branch: "main",
+        version: "v18",
+        pendingCount: "4",
+        owner: "车身制造数字工程团队",
+        domainSummary: "管理白车身焊装工位、点焊机器人、批次与工艺变更单，保障焊接电流/电极压力安全窗口写回与批次溯源。"
+      },
+      discover: {
+        kpis: [
+          { label: "Object types", value: "4", note: "4 已启用 OSv2 编辑" },
+          { label: "Link types & Interfaces", value: "6", note: "4 链接 · 2 接口" },
+          { label: "Action types", value: "4", note: "30d 成功率 99.6%" },
+          { label: "30d 读/写交互", value: "214.5K", note: "活跃编辑 2,140 条" }
+        ],
+        favoriteObjects: [
+          { apiName: "WeldStation", displayName: "焊装工位", pk: "station_id", count: "64", storage: "OSv2", health: "索引健康", healthBg: "#E4EFEC", healthFg: "#0E5C53", summary: "承载焊装运行模式、节拍与工艺参数设定。" },
+          { apiName: "WeldRobot", displayName: "点焊机器人", pk: "robot_id", count: "216", storage: "OSv2", health: "索引健康", healthBg: "#E4EFEC", healthFg: "#0E5C53", summary: "焊接电流、电极压力与焊枪修磨周期对象。" },
+          { apiName: "BodyBatch", displayName: "白车身批次", pk: "vin_batch_id", count: "14,800", storage: "OSv2", health: "索引健康", healthBg: "#E4EFEC", healthFg: "#0E5C53", summary: "白车身追溯批次与焊点超声合格率。" },
+          { apiName: "ProcessChangeOrder", displayName: "工艺变更单", pk: "eco_id", count: "3,920", storage: "OSv2", health: "Edit-only 字段", healthBg: "#E6EDF5", healthFg: "#2C5580", summary: "记录焊接参数变更审批、PLC 写回与质检放行。" }
+        ],
+        recentResources: [
+          { kind: "Action", name: "changeWeldingProcessParameter", label: "变更焊装工艺参数", owner: "赵工", updated: "8 分钟前", status: "Active", href: "ActionType.dc.html" },
+          { kind: "Object", name: "WeldStation", label: "焊装工位", owner: "孙敏", updated: "45 分钟前", status: "OSv2 已启用", href: "ObjectTypes.dc.html" },
+          { kind: "Link", name: "robotScheduleMap", label: "机器人焊点规范映射 (M:N)", owner: "赵工", updated: "2 小时前", status: "Join Table 可编辑", href: "LinkTypes.dc.html" },
+          { kind: "Rule", name: "ruleWeldSplashGuard", label: "飞溅与虚焊安全边界规则", owner: "孙敏", updated: "4 小时前", status: "已发布 v18", href: "FunctionsRules.dc.html" }
+        ],
+        healthAlerts: [
+          { level: "迁移", bg: "#E6EDF5", fg: "#2C5580", title: "v18 存在 1 项主键演进验证", detail: "BodyBatch 绑定超声检测新视图，已通过 Schema 迁移预检。" }
+        ],
+        aiExtractionInbox: [
+          { id: "ext-au1", source: "《热成型钢点焊工艺规范 v6》", kind: "属性", title: "WeldRobot.tip_dress_remaining", detail: "电极帽修磨剩余焊点数 (Integer, 0–500)。", confidence: "0.97" }
+        ]
+      },
+      objectTypes: [
+        {
+          id: "weld_station", displayName: "焊装工位", apiName: "WeldStation", pk: "station_id", count: "64",
+          storage: "Object Storage v2", status: "Active", visibility: "Prominent",
+          backingDataset: "mes_weld_execution", writebackEnabled: "已开启 (OSv2)", editHistoryEnabled: "已开启",
+          materializationStatus: "已物化 · lag 3s",
+          description: "白车身产线核心工位，承接焊接电流、电极压力参数变更与工位模式切换。",
+          interfaces: ["OperableAsset", "ManufacturingCell"],
+          properties: [
+            { apiName: "station_id", label: "工位编号 (PK)", baseType: "String", valueType: "AssetId", domain: "WeldStation", range: "WS-[A-Z0-9]{4}", unit: "-", editOnly: "否", mappedCol: "mes_weld_execution.station_id", note: "主键" },
+            { apiName: "weld_current_ka", label: "焊接电流", baseType: "Double", valueType: "WeldCurrentKA", domain: "WeldStation", range: "6.5 ~ 14.5", unit: "kA", editOnly: "否", mappedCol: "plc_weld_controller_rt.current_ka", note: "Action 修改" },
+            { apiName: "electrode_force_kn", label: "电极压力", baseType: "Double", valueType: "ElectrodeForceKN", domain: "WeldStation", range: "2.0 ~ 5.5", unit: "kN", editOnly: "否", mappedCol: "plc_weld_controller_rt.force_kn", note: "Action 修改" },
+            { apiName: "weld_mode", label: "焊接模式", baseType: "String", valueType: "WeldModeCode", domain: "WeldStation", range: "standard_spot|dual_pulse|adaptive_q|tryout", unit: "-", editOnly: "否", mappedCol: "mes_weld_execution.weld_mode", note: "模式枚举" },
+            { apiName: "try_out_remark", label: "工艺试焊记录", baseType: "String", valueType: "Text", domain: "WeldStation", range: "0 ~ 500 chars", unit: "-", editOnly: "是 (Edit-only)", mappedCol: "无映射列", note: "纯编辑层" }
+          ],
+          datasources: [
+            { name: "mes_weld_execution", type: "Batch + CDC", syncStatus: "已同步", lastBuild: "2026-12-14 17:34", rows: "64", pkCol: "station_id", fkLinks: "line_id → WeldLine.line_id", aiNoteConfidence: "0.98 (已确认)" },
+            { name: "plc_weld_controller_rt", type: "Streaming", syncStatus: "已同步", lastBuild: "2026-12-14 17:35", rows: "64", pkCol: "station_id", fkLinks: "无", aiNoteConfidence: "0.95 (已确认)" }
+          ],
+          usage: { reads30d: "120,400", writes30d: "1,120", activeUsers: "52", apps: ["焊装质量控制中心", "工艺变更工作台"] }
+        },
+        {
+          id: "weld_robot", displayName: "点焊机器人", apiName: "WeldRobot", pk: "robot_id", count: "216",
+          storage: "Object Storage v2", status: "Active", visibility: "Normal",
+          backingDataset: "mes_robot_assets", writebackEnabled: "已开启 (OSv2)", editHistoryEnabled: "已开启",
+          materializationStatus: "已物化 · lag 4s",
+          description: "执行电阻点焊的工业机器人及焊钳总成。",
+          interfaces: ["OperableAsset"],
+          properties: [{ apiName: "robot_id", label: "机器人编号 (PK)", baseType: "String", valueType: "AssetId", domain: "WeldRobot", range: "RB-[0-9]{4}", unit: "-", editOnly: "否", mappedCol: "mes_robot_assets.robot_id", note: "主键" }],
+          datasources: [{ name: "mes_robot_assets", type: "Batch", syncStatus: "已同步", lastBuild: "2026-12-14 17:00", rows: "216", pkCol: "robot_id", fkLinks: "station_id → WeldStation.station_id", aiNoteConfidence: "0.96 (已确认)" }],
+          usage: { reads30d: "44,100", writes30d: "420", activeUsers: "34", apps: ["设备健康看板"] }
+        },
+        {
+          id: "body_batch", displayName: "白车身批次", apiName: "BodyBatch", pk: "vin_batch_id", count: "14,800",
+          storage: "Object Storage v2", status: "Active", visibility: "Normal",
+          backingDataset: "qms_ultrasonic_inspection", writebackEnabled: "已开启 (OSv2)", editHistoryEnabled: "已开启",
+          materializationStatus: "已物化 · lag 7s",
+          description: "关联超声无损检测结果与批次拦截状态。",
+          interfaces: ["ManufacturingCell"],
+          properties: [{ apiName: "vin_batch_id", label: "批次号 (PK)", baseType: "String", valueType: "BatchId", domain: "BodyBatch", range: "VINB-XXXX", unit: "-", editOnly: "否", mappedCol: "qms_ultrasonic_inspection.batch_id", note: "主键" }],
+          datasources: [{ name: "qms_ultrasonic_inspection", type: "Batch", syncStatus: "已同步", lastBuild: "2026-12-14 17:10", rows: "14,800", pkCol: "batch_id", fkLinks: "无", aiNoteConfidence: "0.94 (已确认)" }],
+          usage: { reads30d: "32,000", writes30d: "310", activeUsers: "41", apps: ["QMS 批次放行"] }
+        },
+        {
+          id: "eco_order", displayName: "工艺变更单", apiName: "ProcessChangeOrder", pk: "eco_id", count: "3,920",
+          storage: "Object Storage v2", status: "Active", visibility: "Normal",
+          backingDataset: "mes_eco_log", writebackEnabled: "已开启 (仅 Action 写)", editHistoryEnabled: "强制开启",
+          materializationStatus: "已物化 · lag 3s",
+          description: "承载焊装工艺变更双人复核与试焊放行记录。",
+          interfaces: ["AuditableDecision"],
+          properties: [{ apiName: "eco_id", label: "变更单号 (PK)", baseType: "String", valueType: "OrderId", domain: "ProcessChangeOrder", range: "ECO-XXXX", unit: "-", editOnly: "否", mappedCol: "mes_eco_log.eco_id", note: "主键" }],
+          datasources: [{ name: "mes_eco_log", type: "Append-Only", syncStatus: "已同步", lastBuild: "2026-12-14 17:34", rows: "3,920", pkCol: "eco_id", fkLinks: "station_id → WeldStation.station_id", aiNoteConfidence: "0.99 (已确认)" }],
+          usage: { reads30d: "18,000", writes30d: "290", activeUsers: "28", apps: ["工艺合规审计"] }
+        }
+      ],
+      linksAndInterfaces: {
+        linkTypes: [
+          { apiName: "stationHasRobots", displayName: "工位配置焊装机器人", source: "WeldStation", target: "WeldRobot", cardinality: "1 : N", backing: "外键 (WeldRobot.station_id)", category: "从属 / 包含", editable: "只读", constraint: "每工位至少 2 台在线机器人。" },
+          { apiName: "robotScheduleMap", displayName: "机器人焊点规范绑定", source: "WeldRobot", target: "WeldStation", cardinality: "M : N", backing: "Join Table (robot_schedule_map)", category: "因果 / 影响", editable: "Allow Editing (OSv2)", constraint: "电流调整必须同步校核电极压力。" },
+          { apiName: "ecoTargetsStation", displayName: "变更单作用于工位", source: "ProcessChangeOrder", target: "WeldStation", cardinality: "N : 1", backing: "外键 (ProcessChangeOrder.station_id)", category: "业务流转", editable: "仅 Action 创建", constraint: "不可删除已放行关联。" }
+        ],
+        interfaces: [
+          { apiName: "OperableAsset", displayName: "可调控资产接口", extendsInterface: "BaseEntity", sharedProps: ["asset_id", "operating_mode", "safety_limit"], implementers: ["WeldStation", "WeldRobot"], compatibleActions: ["工位模式切换"], note: "产线统一模式接口" },
+          { apiName: "ManufacturingCell", displayName: "制造单元接口", extendsInterface: "OperableAsset", sharedProps: ["cycle_time_sec", "nugget_pass_rate"], implementers: ["WeldStation", "BodyBatch"], compatibleActions: ["质检放行"], note: "制造质量通用指标" }
+        ],
+        sharedProperties: [
+          { apiName: "plant_workshop", label: "所属焊装车间", baseType: "String", valueType: "OrgCode", usedBy: "WeldStation, WeldRobot, BodyBatch" }
+        ],
+        valueTypes: [
+          { apiName: "WeldCurrentKA", baseType: "Double", constraint: "范围 6.5 ~ 14.5 kA，飞溅上限 13.8", unit: "kA", boundProps: "2 属性 · 2 参数" },
+          { apiName: "ElectrodeForceKN", baseType: "Double", constraint: "范围 2.0 ~ 5.5 kN", unit: "kN", boundProps: "1 属性 · 2 参数" },
+          { apiName: "WeldModeCode", baseType: "String (Enum)", constraint: "standard_spot | dual_pulse | adaptive_q | tryout", unit: "-", boundProps: "1 属性 · 1 参数" }
+        ]
+      },
+      actionTypes: [
+        {
+          id: "changeWeldingProcessParameter", apiName: "changeWeldingProcessParameter", displayName: "变更焊装工艺参数",
+          targetObject: "WeldStation", status: "Active", triggerModes: "人工 · 质量规则触发 · Agent (Scenario)", approvalMode: "工艺主管双人复核", version: "v18",
+          description: "调整焊装工位焊接电流与电极压力参数，经 PLC Writeback Webhook 校核后原子提交并创建 ECO 变更记录。",
+          parameters: [
+            { apiName: "station", label: "目标工位", type: "ObjectReference<WeldStation>", valueType: "AssetId", required: "必填", source: "宿主应用", constraint: "非急停态" },
+            { apiName: "weld_current_ka", label: "目标焊接电流", type: "Double", valueType: "WeldCurrentKA", required: "必填", source: "规则推荐 / 人工", constraint: "6.5 ~ 13.8 kA" },
+            { apiName: "electrode_force_kn", label: "目标电极压力", type: "Double", valueType: "ElectrodeForceKN", required: "必填", source: "用户输入", constraint: "2.0 ~ 5.5 kN" },
+            { apiName: "weld_mode", label: "焊接模式", type: "String (枚举)", valueType: "WeldModeCode", required: "必填", source: "用户输入", constraint: "standard_spot|dual_pulse|adaptive_q|tryout" }
+          ],
+          rules: [
+            { order: "Step 1", kind: "Modify Object", target: "WeldStation", detail: "更新 weld_current_ka、electrode_force_kn、weld_mode。" },
+            { order: "Step 2", kind: "Create Object", target: "ProcessChangeOrder", detail: "创建 ECO 变更记录并关联历史电流/压力快照。" }
+          ],
+          criteria: [
+            { kind: "焊接能量安全窗", expr: "weld_current_ka <= 13.8 AND (weld_current_ka / electrode_force_kn) <= 3.6", failMsg: "拦截：电流压力比超飞溅安全窗", scope: "Main & Scenario" },
+            { kind: "车间行级隔离", expr: "CurrentUser.workshop == station.plant_workshop", failMsg: "拦截：无权变更非本车间工位参数", scope: "Main & Scenario" }
+          ],
+          sideEffects: [
+            { position: "规则之前 (Pre-rule)", kind: "Writeback Webhook", name: "Bosch WeldTimer PLC 下发", target: "https://mes.auto.internal/plc/weld-param", branchPolicy: "分支默认跳过", detail: "PLC 下发失败则本体不变更。" },
+            { position: "规则之后 (Post-rule)", kind: "Schedule Build", name: "刷新焊点 SPC 物化数据集", target: "weld_spc_materialized", branchPolicy: "仅 Main", detail: "重算 CPK 过程能力。" }
+          ],
+          permissions: { readAuth: "焊装质量 Read", writeAuth: "焊装工艺工程师+", rowScope: "按车间隔离", masking: "PLC IP 脱敏", revertPolicy: "仅本人 Toast 撤销 (不撤销 PLC 下发)", actionLogType: "[Log] changeWeldingProcessParameter" },
+          testRun: {
+            inputSummary: "WS-B204 · weld_current_ka: 9.8 → 10.4 kA · electrode_force_kn: 3.4 → 3.7 kN",
+            edits: [
+              { objectPk: "WeldStation / WS-B204", prop: "weld_current_ka", from: "9.8 kA", to: "10.4 kA" },
+              { objectPk: "WeldStation / WS-B204", prop: "electrode_force_kn", from: "3.4 kN", to: "3.7 kN" }
+            ],
+            steps: [
+              { name: "1. 电流/压力比窗口校验", status: "通过 (2.81 ≤ 3.6)", ms: "10 ms" },
+              { name: "2. 模拟编辑计算", status: "完成 (不落库)", ms: "14 ms" },
+              { name: "3. PLC Writeback Webhook", status: "Test Run 已跳过", ms: "0 ms" }
+            ],
+            webhookDryRun: "跳过现场焊机写入。"
+          },
+          metrics: { successRate: "99.6%", p95Ms: "115 ms", calls30d: "620", topFailure: "飞溅比值拦截 (2 次)" }
+        },
+        {
+          id: "switchStationOperatingMode", apiName: "switchStationOperatingMode", displayName: "切换工位运行模式",
+          targetObject: "WeldStation", status: "Active", triggerModes: "人工", approvalMode: "工段长确认", version: "v7",
+          description: "在量产与试焊模式间切换工位。",
+          parameters: [{ apiName: "station", label: "工位", type: "ObjectReference<WeldStation>", valueType: "AssetId", required: "必填", source: "宿主应用", constraint: "在线" }],
+          rules: [{ order: "Step 1", kind: "Modify Object", target: "WeldStation", detail: "更新 weld_mode。" }],
+          criteria: [{ kind: "换型确认", expr: "station.active_body_count == 0", failMsg: "拦截：工位内尚有白车身滞留", scope: "Main & Scenario" }],
+          sideEffects: [{ position: "规则之后", kind: "Notification", name: "产线看板提示", target: "总装调度", branchPolicy: "仅 Main", detail: "模式更新通知" }],
+          permissions: { readAuth: "车间", writeAuth: "工段长", rowScope: "按车间", masking: "无", revertPolicy: "支持撤销", actionLogType: "[Log] switchStationOperatingMode" },
+          testRun: { inputSummary: "WS-B204 · weld_mode: standard_spot → tryout", edits: [{ objectPk: "WeldStation / WS-B204", prop: "weld_mode", from: "standard_spot", to: "tryout" }], steps: [{ name: "1. 工位空载检验", status: "通过", ms: "7 ms" }], webhookDryRun: "无" },
+          metrics: { successRate: "99.7%", p95Ms: "88 ms", calls30d: "180", topFailure: "工位非空拦截" }
+        },
+        {
+          id: "quarantineBodyBatch", apiName: "quarantineBodyBatch", displayName: "异常车身批次拦截",
+          targetObject: "BodyBatch", status: "Active", triggerModes: "质量触发 · 人工", approvalMode: "质量经理复核", version: "v5",
+          description: "当超声焊点合格率低于红线时冻结批次流转。",
+          parameters: [{ apiName: "batch", label: "白车身批次", type: "ObjectReference<BodyBatch>", valueType: "BatchId", required: "必填", source: "质检系统", constraint: "有效批次" }],
+          rules: [{ order: "Step 1", kind: "Modify Object", target: "BodyBatch", detail: "标记为质量拦截态。" }],
+          criteria: [{ kind: "权限校验", expr: "CurrentUser.role == 'QMS_Lead'", failMsg: "拦截：仅质量主管可执行批次拦截", scope: "Main" }],
+          sideEffects: [{ position: "规则之前", kind: "Writeback Webhook", name: "MES 过站互锁拦截", target: "mes-gate-lock", branchPolicy: "分支跳过", detail: "锁定过站" }],
+          permissions: { readAuth: "QMS", writeAuth: "QMS_Lead", rowScope: "按工厂", masking: "无", revertPolicy: "禁止撤销", actionLogType: "[Log] quarantineBodyBatch" },
+          testRun: { inputSummary: "VINB-9042 · status: released → quarantined", edits: [{ objectPk: "BodyBatch / VINB-9042", prop: "status", from: "released", to: "quarantined" }], steps: [{ name: "1. 权限检验", status: "通过", ms: "5 ms" }], webhookDryRun: "已跳过" },
+          metrics: { successRate: "100%", p95Ms: "92 ms", calls30d: "19", topFailure: "无" }
+        },
+        {
+          id: "confirmQualitySignoff", apiName: "confirmQualitySignoff", displayName: "焊点质检闭环确认",
+          targetObject: "ProcessChangeOrder", status: "Active", triggerModes: "人工 · 工作流", approvalMode: "提交人≠复核人", version: "v4",
+          description: "确认首件破坏性撕裂与超声检测合格后关闭工艺变更单。",
+          parameters: [{ apiName: "eco", label: "变更单", type: "ObjectReference<ProcessChangeOrder>", valueType: "OrderId", required: "必填", source: "工作流", constraint: "pending" }],
+          rules: [{ order: "Step 1", kind: "Modify Object", target: "ProcessChangeOrder", detail: "闭环放行。" }],
+          criteria: [{ kind: "四眼原则", expr: "CurrentUser.id != eco.submitter_id", failMsg: "拦截：工艺提交人与质检放行人不可相同", scope: "Main" }],
+          sideEffects: [{ position: "规则之后", kind: "Schedule Build", name: "审计归档", target: "eco_audit_snapshot", branchPolicy: "仅 Main", detail: "固化记录" }],
+          permissions: { readAuth: "审计", writeAuth: "质检主管", rowScope: "按车间", masking: "无", revertPolicy: "不可撤销", actionLogType: "[Log] confirmQualitySignoff" },
+          testRun: { inputSummary: "ECO-7712 · status: approved → closed", edits: [{ objectPk: "ProcessChangeOrder / ECO-7712", prop: "status", from: "approved", to: "closed" }], steps: [{ name: "1. 四眼原则", status: "通过", ms: "6 ms" }], webhookDryRun: "无" },
+          metrics: { successRate: "100%", p95Ms: "71 ms", calls30d: "240", topFailure: "无" }
+        }
+      ],
+      runtime: {
+        pipeline: [
+          { step: "1. 数据", state: "已完成", detail: "mes_weld_execution 与 PLC 电流实时流" },
+          { step: "2. 本体", state: "已完成", detail: "WeldStation WS-B204 已绑定" },
+          { step: "3. 规则", state: "已完成", detail: "命中飞溅比值安全规则 v18" },
+          { step: "4. 动作", state: "拦截验证", detail: "changeWeldingProcessParameter 提交校验" },
+          { step: "5. 审批", state: "双人复核", detail: "赵工(提) ≠ 孙敏(审)" },
+          { step: "6. 写回", state: "OSv2 队列", detail: "Offset #182041 提交" },
+          { step: "7. 效果回看", state: "合格率升", detail: "焊核直径达标率 98.4% → 99.8%" }
+        ],
+        blockedCases: [
+          { id: "blk-au1", kind: "越权 Action 拦截", badge: "权限红线 · 已拦截", actor: "二车间班长", actionName: "changeWeldingProcessParameter", objectRef: "WeldStation / WS-B204 (一车间)", reason: "跨车间越权写回被行级策略拦截。", triggeredCriterion: "车间行级隔离", evidence: ["用户所属：二车间", "目标工位：一车间"], fallbackOutput: "操作已拦截。" },
+          { id: "blk-au2", kind: "无源推论拦截", badge: "无源红线 · 已拦截", actor: "Weld-Assistant", actionName: "changeWeldingProcessParameter", objectRef: "WeldStation / WS-B208", reason: "推荐电流 14.2 kA 超出飞溅上限 13.8 kA 且无超声检测引用。", triggeredCriterion: "焊接能量安全窗 AND 来源约束", evidence: ["current_ka = 14.2 > 13.8", "source_ref = null"], fallbackOutput: "拦截参数下发。" },
+          { id: "blk-au3", kind: "关键测点缺失拦截", badge: "禁编造 · 转人工", actor: "自适应焊接流", actionName: "changeWeldingProcessParameter", objectRef: "WeldStation / WS-B211", reason: "焊钳动态电阻采样卡断线，禁止编造电流补偿值。", triggeredCriterion: "采样完整性校验", evidence: ["估计区间：[9.5, 10.6] kA (置信度 0.54)"], fallbackOutput: "输出区间 [9.5, 10.6] kA 并转工艺员现场核查。" }
+        ],
+        approvalCard: { requestId: "APR-AUTO-712", actionName: "changeWeldingProcessParameter", submitter: "赵工 (焊装工艺)", reviewer: "孙敏 (质量工艺主管)", status: "待复核", submittedAt: "2026-12-14 17:31:02", payloadSummary: "WS-B204：电流 9.8 → 10.4 kA；压力 3.4 → 3.7 kN", diffSummary: "电流压力比 2.81 ≤ 3.6；预计消除冷焊缺陷。" },
+        scenarios: [
+          { id: "sc-au-main", name: "Main (量产主干)", kind: "Baseline", ttl: "永久", rebaseAt: "实时", author: "系统", kpiA: "焊点合格率 99.6%", kpiB: "单台节拍 44s", stagedEdits: "0", status: "基线" },
+          { id: "sc-au-try", name: "新车型铝钢混合焊装推演", kind: "Persisted Scenario", ttl: "31 天 TTL", rebaseAt: "每 10 分钟 Rebase", author: "赵工", kpiA: "预测合格率 99.9%", kpiB: "单台节拍 42s", stagedEdits: "8 条 Edits", status: "可合并回主干" }
+        ],
+        automations: [
+          { name: "电极帽磨损电流补偿建议", triggerType: "条件触发", condition: "tip_dress_remaining < 20", actionName: "changeWeldingProcessParameter (进 Scenario)", boundary: "仅建议，不自动改写 PLC", status: "运行中", successRate: "99.5%", p95: "118 ms" }
+        ]
+      },
+      writeback: {
+        architectureNodes: [
+          { role: "1. 只读源层", title: "Backing Dataset (MES/PLC)", detail: "mes_weld_execution 只读，记录原始生产过站轨迹。", tint: "#FFFFFF" },
+          { role: "2. 持久编辑层", title: "OSv2 Offset Queue", detail: "工艺参数更改进入 Offset #182041 队列，读写毫秒一致。", tint: "#E4EFEC" },
+          { role: "3. 读时融合", title: "Object Storage v2 Query", detail: "实时读取工艺基准 + OSv2 最新设定。", tint: "#E6EDF5" },
+          { role: "4. 可选物化", title: "Materialized Dataset", detail: "物化 weld_spc_materialized 供 SPC 质量控制图读取。", tint: "#FBF0DC" }
+        ],
+        editQueue: [
+          { offset: "#182041", ts: "17:31:08 UTC+8", actor: "孙敏", actionName: "changeWeldingProcessParameter", objectPk: "WS-B204", prop: "weld_current_ka", before: "9.8", after: "10.4", mode: "batched", status: "已提交索引" },
+          { offset: "#182040", ts: "17:31:08 UTC+8", actor: "孙敏", actionName: "changeWeldingProcessParameter", objectPk: "WS-B204", prop: "electrode_force_kn", before: "3.4", after: "3.7", mode: "batched", status: "已提交索引" }
+        ],
+        materializations: [{ dataset: "weld_spc_materialized", schedule: "Action 触发 + 每 5 分钟", lastOffset: "#182041", lagSec: "3s", consumers: "QMS 超声追溯看板", status: "健康" }],
+        editOnlyProps: [{ prop: "WeldStation.try_out_remark", desc: "纯编辑层工艺试焊备注，不被 MES 重刷覆盖。" }],
+        webhookCompare: [
+          { type: "Writeback Webhook (前置)", timing: "规则前", count: "1 个", failure: "PLC 拒收则整笔回滚", branch: "分支跳过" },
+          { type: "Side-effect Webhook (后置)", timing: "落盘后", count: "多个", failure: "尽力而为", branch: "仅 Main" }
+        ],
+        actionLogs: [
+          { logId: "LOG-182041", who: "赵工 → 孙敏(审)", when: "2026-12-14 17:31:08", auth: "Weld_Eng + QMS_Lead", objectRef: "WeldStation / WS-B204", actionName: "changeWeldingProcessParameter", result: "成功 (OSv2 #182041)", rawRowRef: "plc_weld_controller_rt#row_6402", ruleVer: "ruleWeldSplashGuard@v18", modelVer: "NuggetQ-v4.0" }
+        ],
+        editHistory: [{ ts: "2026-12-14 17:31:08 UTC", objectPk: "WS-B204", prop: "weld_current_ka", before: "9.8", after: "10.4", sourceAction: "changeWeldingProcessParameter", actor: "孙敏" }],
+        revertInfo: { latestActionId: "LOG-182041", actor: "仅执行人本人", eligible: "Toast 窗口内有效", limitations: ["不撤销已下发的 PLC 参数报文", "仅限本人最近一次编辑"] },
+        feedbackLoop: [{ id: "FB-AU1", source: "焊装技师纠偏", correction: "镀锌板电流补偿上限收紧至 13.4 kA", targetOntologyItem: "ruleWeldSplashGuard@v19", status: "待评审" }]
+      },
+      functionsRules: {
+        items: [
+          { id: "RA-01", name: "ruleWeldSplashGuard", kind: "阈值型", version: "v18", status: "已启用", priority: "P0 · 质量安全", sourceDoc: "《白车身电阻点焊规范》", conditionSummary: "电流/压力比 > 3.6 强制拦截防飞溅", actionBinding: "changeWeldingProcessParameter" },
+          { id: "RA-02", name: "ruleMultiPulseStepUp", kind: "条件组合型", version: "v12", status: "已启用", priority: "P1 · 工艺规则", sourceDoc: "焊装工艺库", conditionSummary: "三层板叠加 AND 电极磨损 > 80% → 推荐双脉冲模式", actionBinding: "changeWeldingProcessParameter" }
+        ],
+        trace: {
+          triggerEvent: "WS-B204 连续 3 车身超声焊核直径偏小",
+          matchedRules: ["ruleWeldSplashGuard@v18"],
+          inputFacts: ["current_ka = 9.8", "force_kn = 3.4", "target = 10.4 / 3.7"],
+          derivationSteps: ["Step 1: 计算比值 10.4 / 3.7 = 2.81 ≤ 3.6", "Step 2: 校验通过，输出参数变更建议"],
+          conclusion: "推荐调整至 10.4 kA / 3.7 kN。"
+        },
+        arbitration: { conflictCase: "节能降流规则 vs 焊核强度红线", winner: "ruleWeldSplashGuard (P0)", loser: "ruleEnergySave", hierarchyNote: "焊接质量安全红线优先于能耗。", cycleCheckStatus: "DAG 无环检查通过" },
+        metrics: { evals30d: "304,200", p95Ms: "22 ms", errorRate: "0.01%" }
+      },
+      proposals: {
+        list: [{ id: "PROP-402", title: "BodyBatch 主键视图绑定切换与变更校验", tab: "In review", author: "孙敏", reviewer: "赵工", branch: "feat/batch-pk-sync", status: "待迁移确认", updatedAt: "1 小时前", changesCount: "2", hasBreaking: "含破坏性变更" }],
+        diff: [{ resourceKind: "ObjectType", resourceName: "BodyBatch.backing_dataset", changeType: "切换数据源视图", detail: "切至 qms_ultrasonic_inspection_v2", breaking: "破坏性变更", migrationRequired: "需验证主键映射与 Funnel 水合" }],
+        migrations: [{ id: "MIG-A1", target: "BodyBatch Backing Dataset", breakingChange: "更换对象数据源", selectedStrategy: "Preserve edits by PK (按主键保留历史编辑)", options: ["Drop all property edits", "Preserve edits by PK"], funnelStatus: "准备触发 Replacement Funnel" }],
+        impact: [{ kind: "Action", name: "quarantineBodyBatch", impactLevel: "索引重建期间只读", detail: "需等待 OSv2 水合完成" }],
+        envExport: { sourceEnv: "Staging", targetEnv: "Prod (ont-auto-weld)", bundleVer: "auto-v18.4.json", status: "就绪" }
+      },
+      governance: {
+        roles: [{ role: "Weld_Eng", scope: "本车间 WeldStation / WeldRobot", members: "18 人", permissions: "Read + Action 写回" }],
+        rowPolicies: [{ objectType: "WeldStation", policyName: "车间行级隔离", expr: "object.plant_workshop == user.workshop", enforcement: "全渠道强制" }],
+        fieldMasking: [{ field: "WeldStation.plc_auth_token", policy: "完全脱敏", channels: "查询 · 导出 · Agent" }],
+        usageMetrics: { totalReads: "214,500", totalWrites: "2,140", activeUsers: "62", topApps: [{ app: "焊装质量控制中心", reads: "145,000", writes: "1,640", status: "正常" }] },
+        monitoringRules: [{ name: "changeWeldingProcessParameter P95", scope: "Dynamic Scope: 焊装质量控制中心", ruleType: "Action duration p95", threshold: "> 300 ms", current: "115 ms", status: "健康" }]
+      }
+    },
+
+    aero: {
+      meta: {
+        id: "aero",
+        name: "飞机总装本体",
+        enName: "Aircraft Assembly Ontology",
+        workspaceId: "ont-aero-assy",
+        branch: "main",
+        version: "v11",
+        pendingCount: "3",
+        owner: "飞机总装工艺与适航团队",
+        domainSummary: "管理总装工位、飞机架次 MSN、大部件与质量不合格单 NCR，保证适航追溯、力矩规范与装配顺序写回零差错。"
+      },
+      discover: {
+        kpis: [
+          { label: "Object types", value: "4", note: "4 已启用 OSv2 编辑" },
+          { label: "Link types & Interfaces", value: "6", note: "4 链接 · 2 接口" },
+          { label: "Action types", value: "4", note: "30d 成功率 99.9%" },
+          { label: "30d 读/写交互", value: "91.8K", note: "活跃编辑 842 条" }
+        ],
+        favoriteObjects: [
+          { apiName: "AssemblyStation", displayName: "总装工位", pk: "station_id", count: "32", storage: "OSv2", health: "索引健康", healthBg: "#E4EFEC", healthFg: "#0E5C53", summary: "机身对接、机翼装配与系统测试工位及顺序控制。" },
+          { apiName: "AircraftTail", displayName: "飞机架次", pk: "msn_id", count: "48", storage: "OSv2", health: "索引健康", healthBg: "#E4EFEC", healthFg: "#0E5C53", summary: "单架次 MSN 总装进度与适航放行状态。" },
+          { apiName: "MajorComponent", displayName: "大部件", pk: "part_sn", count: "1,890", storage: "OSv2", health: "索引健康", healthBg: "#E4EFEC", healthFg: "#0E5C53", summary: "机翼、尾翼、起落架序列号与供应商批次追溯。" },
+          { apiName: "QualityNCR", displayName: "质量不合格单", pk: "ncr_id", count: "2,140", storage: "OSv2", health: "Edit-only 字段", healthBg: "#E6EDF5", healthFg: "#2C5580", summary: "记录 MRB 审理、工位装配切换与适航放行闭环。" }
+        ],
+        recentResources: [
+          { kind: "Action", name: "switchStationAssemblySequence", label: "切换工位装配顺序", owner: "周工", updated: "15 分钟前", status: "Active", href: "ActionType.dc.html" },
+          { kind: "Object", name: "AssemblyStation", label: "总装工位", owner: "李工", updated: "50 分钟前", status: "OSv2 已启用", href: "ObjectTypes.dc.html" },
+          { kind: "Link", name: "componentSupplierLot", label: "大部件供应商批次溯源 (M:N)", owner: "李工", updated: "2 小时前", status: "Join Table 可编辑", href: "LinkTypes.dc.html" },
+          { kind: "Rule", name: "ruleAirworthinessHoldGuard", label: "未关闭 NCR 禁转位红线", owner: "周工", updated: "3 小时前", status: "已发布 v11", href: "FunctionsRules.dc.html" }
+        ],
+        healthAlerts: [
+          { level: "迁移", bg: "#E6EDF5", fg: "#2C5580", title: "v11 存在 1 项精度字段迁移", detail: "MajorComponent.clearance_mm 由 String 标准化为 Double (ToleranceMm)。" }
+        ],
+        aiExtractionInbox: [
+          { id: "ext-ae1", source: "《总装工艺规程 AOS-302》", kind: "属性", title: "MajorComponent.sealant_cure_hours", detail: "结构密封胶固化最低时长 (Double, 4.0–48.0 h)。", confidence: "0.96" }
+        ]
+      },
+      objectTypes: [
+        {
+          id: "assy_station", displayName: "总装工位", apiName: "AssemblyStation", pk: "station_id", count: "32",
+          storage: "Object Storage v2", status: "Active", visibility: "Prominent",
+          backingDataset: "mes_final_assembly", writebackEnabled: "已开启 (OSv2)", editHistoryEnabled: "强制开启",
+          materializationStatus: "已物化 · lag 2s",
+          description: "总装脉动线工位，管理装配顺序模式、前置工序闭环与工位放行。",
+          interfaces: ["OperableAsset"],
+          properties: [
+            { apiName: "station_id", label: "工位代码 (PK)", baseType: "String", valueType: "AssetId", domain: "AssemblyStation", range: "STN-[0-9]{2}", unit: "-", editOnly: "否", mappedCol: "mes_final_assembly.station_id", note: "主键" },
+            { apiName: "seq_mode", label: "装配顺序模式", baseType: "String", valueType: "StationSeqMode", domain: "AssemblyStation", range: "nominal_seq|parallel_rework|hold_mrb|expedite", unit: "-", editOnly: "否", mappedCol: "mes_final_assembly.seq_mode", note: "Action 切换" },
+            { apiName: "torque_spec_nm", label: "主紧固力矩规范", baseType: "Double", valueType: "TorqueSpecNm", domain: "AssemblyStation", range: "5.0 ~ 180.0", unit: "N·m", editOnly: "否", mappedCol: "plm_ebom_mbom.torque_nm", note: "工艺基准" },
+            { apiName: "mrb_note", label: "适航审理备注", baseType: "String", valueType: "Text", domain: "AssemblyStation", range: "0 ~ 500 chars", unit: "-", editOnly: "是 (Edit-only)", mappedCol: "无映射列", note: "纯编辑层" }
+          ],
+          datasources: [{ name: "mes_final_assembly", type: "Batch + CDC", syncStatus: "已同步", lastBuild: "2026-12-14 17:33", rows: "32", pkCol: "station_id", fkLinks: "msn_id → AircraftTail.msn_id", aiNoteConfidence: "0.99 (已确认)" }],
+          usage: { reads30d: "42,100", writes30d: "320", activeUsers: "36", apps: ["总装脉动线指挥台", "适航审理台"] }
+        },
+        {
+          id: "aircraft_tail", displayName: "飞机架次", apiName: "AircraftTail", pk: "msn_id", count: "48",
+          storage: "Object Storage v2", status: "Active", visibility: "Normal",
+          backingDataset: "mes_aircraft_msn", writebackEnabled: "已开启 (OSv2)", editHistoryEnabled: "已开启",
+          materializationStatus: "已物化 · lag 4s",
+          description: "架次主对象，聚合全部装配大部件与未决 NCR 状态。",
+          interfaces: ["TraceableAerospacePart"],
+          properties: [{ apiName: "msn_id", label: "架次编号 (PK)", baseType: "String", valueType: "AssetId", domain: "AircraftTail", range: "MSN-[0-9]{4}", unit: "-", editOnly: "否", mappedCol: "mes_aircraft_msn.msn_id", note: "主键" }],
+          datasources: [{ name: "mes_aircraft_msn", type: "Batch", syncStatus: "已同步", lastBuild: "2026-12-14 17:20", rows: "48", pkCol: "msn_id", fkLinks: "无", aiNoteConfidence: "0.98 (已确认)" }],
+          usage: { reads30d: "21,000", writes30d: "120", activeUsers: "28", apps: ["架次交付看板"] }
+        },
+        {
+          id: "major_comp", displayName: "大部件", apiName: "MajorComponent", pk: "part_sn", count: "1,890",
+          storage: "Object Storage v2", status: "Active", visibility: "Normal",
+          backingDataset: "plm_ebom_mbom", writebackEnabled: "已开启 (OSv2)", editHistoryEnabled: "已开启",
+          materializationStatus: "已物化 · lag 5s",
+          description: "具备适航履历与批次溯源的飞机大部件。",
+          interfaces: ["TraceableAerospacePart"],
+          properties: [{ apiName: "part_sn", label: "部件序列号 (PK)", baseType: "String", valueType: "SerialNo", domain: "MajorComponent", range: "PN-XXXX", unit: "-", editOnly: "否", mappedCol: "plm_ebom_mbom.part_sn", note: "主键" }],
+          datasources: [{ name: "plm_ebom_mbom", type: "Batch", syncStatus: "已同步", lastBuild: "2026-12-14 16:50", rows: "1,890", pkCol: "part_sn", fkLinks: "msn_id → AircraftTail.msn_id", aiNoteConfidence: "0.97 (已确认)" }],
+          usage: { reads30d: "18,400", writes30d: "190", activeUsers: "31", apps: ["适航履历查询"] }
+        },
+        {
+          id: "quality_ncr", displayName: "质量不合格单", apiName: "QualityNCR", pk: "ncr_id", count: "2,140",
+          storage: "Object Storage v2", status: "Active", visibility: "Normal",
+          backingDataset: "qms_airworthiness_records", writebackEnabled: "已开启 (仅 Action 写)", editHistoryEnabled: "强制开启",
+          materializationStatus: "已物化 · lag 2s",
+          description: "记录总装质量异常、MRB 处置与适航放行闭环。",
+          interfaces: ["AuditableDecision"],
+          properties: [{ apiName: "ncr_id", label: "NCR 单号 (PK)", baseType: "String", valueType: "OrderId", domain: "QualityNCR", range: "NCR-XXXX", unit: "-", editOnly: "否", mappedCol: "qms_airworthiness_records.ncr_id", note: "主键" }],
+          datasources: [{ name: "qms_airworthiness_records", type: "Append-Only", syncStatus: "已同步", lastBuild: "2026-12-14 17:35", rows: "2,140", pkCol: "ncr_id", fkLinks: "station_id → AssemblyStation.station_id", aiNoteConfidence: "0.99 (已确认)" }],
+          usage: { reads30d: "10,300", writes30d: "212", activeUsers: "24", apps: ["MRB 审理台"] }
+        }
+      ],
+      linksAndInterfaces: {
+        linkTypes: [
+          { apiName: "tailHasComponents", displayName: "架次装配大部件", source: "AircraftTail", target: "MajorComponent", cardinality: "1 : N", backing: "外键 (MajorComponent.msn_id)", category: "从属 / 包含", editable: "只读", constraint: "构型更改需走适航工程变更。" },
+          { apiName: "componentSupplierLot", displayName: "大部件供应商批次溯源", source: "MajorComponent", target: "QualityNCR", cardinality: "M : N", backing: "Join Table (component_supplier_lot)", category: "因果 / 影响", editable: "Allow Editing (OSv2)", constraint: "用于同批次质量隐患召回。" },
+          { apiName: "ncrTargetsStation", displayName: "NCR 绑定工位", source: "QualityNCR", target: "AssemblyStation", cardinality: "N : 1", backing: "外键 (QualityNCR.station_id)", category: "业务流转", editable: "仅 Action 创建", constraint: "未关闭 NCR 阻止工位向下一站转位。" }
+        ],
+        interfaces: [
+          { apiName: "OperableAsset", displayName: "可调控资产接口", extendsInterface: "BaseEntity", sharedProps: ["asset_id", "operating_mode", "safety_limit"], implementers: ["AssemblyStation"], compatibleActions: ["工位模式切换"], note: "统一工位控制接口" },
+          { apiName: "TraceableAerospacePart", displayName: "航空可追溯件接口", extendsInterface: "BaseEntity", sharedProps: ["serial_no", "airworthiness_status", "cert_batch"], implementers: ["AircraftTail", "MajorComponent"], compatibleActions: ["适航放行确认"], note: "满足适航 AS9100 追溯要求" }
+        ],
+        sharedProperties: [{ apiName: "hangar_zone", label: "所属总装厂房", baseType: "String", valueType: "OrgCode", usedBy: "AssemblyStation, AircraftTail" }],
+        valueTypes: [
+          { apiName: "TorqueSpecNm", baseType: "Double", constraint: "范围 5.0 ~ 180.0 N·m", unit: "N·m", boundProps: "1 属性 · 2 参数" },
+          { apiName: "ToleranceMm", baseType: "Double", constraint: "范围 0.01 ~ 1.50 mm", unit: "mm", boundProps: "1 属性 · 1 参数" },
+          { apiName: "StationSeqMode", baseType: "String (Enum)", constraint: "nominal_seq | parallel_rework | hold_mrb | expedite", unit: "-", boundProps: "1 属性 · 1 参数" }
+        ]
+      },
+      actionTypes: [
+        {
+          id: "switchStationAssemblySequence", apiName: "switchStationAssemblySequence", displayName: "切换工位装配顺序",
+          targetObject: "AssemblyStation", status: "Active", triggerModes: "人工 · 工作流 · Agent (Scenario)", approvalMode: "总装工艺 + 适航代表双人复核", version: "v11",
+          description: "因物料缺件或 MRB 返工需要调整工位装配顺序模式，前置核验未决适航 NCR 约束并写回 MES。",
+          parameters: [
+            { apiName: "station", label: "目标总装工位", type: "ObjectReference<AssemblyStation>", valueType: "AssetId", required: "必填", source: "宿主应用", constraint: "活跃工位" },
+            { apiName: "seq_mode", label: "目标顺序模式", type: "String (枚举)", valueType: "StationSeqMode", required: "必填", source: "用户输入", constraint: "nominal_seq|parallel_rework|hold_mrb|expedite" },
+            { apiName: "mrb_note", label: "适航调整依据", type: "String (多行)", valueType: "Text", required: "必填", source: "用户输入", constraint: "需关联工艺偏离单" }
+          ],
+          rules: [
+            { order: "Step 1", kind: "Modify Object", target: "AssemblyStation", detail: "更新 seq_mode 与 mrb_note。" },
+            { order: "Step 2", kind: "Create Object", target: "QualityNCR", detail: "若切入 parallel_rework，同步创建工艺偏离追踪单。" }
+          ],
+          criteria: [
+            { kind: "适航红线约束", expr: "station.open_critical_ncr_count == 0 OR seq_mode == 'hold_mrb'", failMsg: "拦截：存在未关闭关键 NCR，禁止切换为加速或并行顺序", scope: "Main & Scenario" },
+            { kind: "总装厂房行级权限", expr: "CurrentUser.hangar == station.hangar_zone", failMsg: "拦截：无权变更非本厂房工位顺序", scope: "Main & Scenario" }
+          ],
+          sideEffects: [
+            { position: "规则之前 (Pre-rule)", kind: "Writeback Webhook", name: "MES 脉动线工步校核", target: "https://mes.aero.internal/api/station-seq", branchPolicy: "分支默认跳过", detail: "MES 校核不通过则本体零落盘。" },
+            { position: "规则之后 (Post-rule)", kind: "Notification", name: "航材物流与质检同步", target: "物流/质检群组", branchPolicy: "仅 Main", detail: "通知工序节拍重排。" }
+          ],
+          permissions: { readAuth: "总装全员 Read", writeAuth: "总装工艺师 + 适航代表", rowScope: "按总装厂房隔离", masking: "客户敏感航司编号脱敏", revertPolicy: "支持 Toast 立即撤销 (不撤销 MES 广播)", actionLogType: "[Log] switchStationAssemblySequence" },
+          testRun: {
+            inputSummary: "STN-42 · seq_mode: nominal_seq → parallel_rework",
+            edits: [{ objectPk: "AssemblyStation / STN-42", prop: "seq_mode", from: "nominal_seq", to: "parallel_rework" }],
+            steps: [{ name: "1. 未决 NCR 检查", status: "通过 (0 critical)", ms: "11 ms" }, { name: "2. 模拟编辑计算", status: "完成 (不落库)", ms: "12 ms" }],
+            webhookDryRun: "Test Run 跳过 MES 下发。"
+          },
+          metrics: { successRate: "99.9%", p95Ms: "108 ms", calls30d: "215", topFailure: "未关闭 NCR 拦截 (1 次)" }
+        },
+        {
+          id: "adjustFastenerTorqueSpec", apiName: "adjustFastenerTorqueSpec", displayName: "调整紧固件力矩规范",
+          targetObject: "AssemblyStation", status: "Active", triggerModes: "人工", approvalMode: "适航工程复核", version: "v6",
+          description: "修订工位紧固件目标力矩基准。",
+          parameters: [{ apiName: "torque", label: "目标力矩", type: "Double", valueType: "TorqueSpecNm", required: "必填", source: "工艺规范", constraint: "5.0 ~ 180.0 N·m" }],
+          rules: [{ order: "Step 1", kind: "Modify Object", target: "AssemblyStation", detail: "更新 torque_spec_nm。" }],
+          criteria: [{ kind: "力矩限位", expr: "torque BETWEEN 5.0 AND 180.0", failMsg: "拦截：超出紧固件力矩安全范围", scope: "Main" }],
+          sideEffects: [{ position: "规则之后", kind: "Notification", name: "智能扭矩扳手组下发", target: "工具管理", branchPolicy: "仅 Main", detail: "更新扳手设定" }],
+          permissions: { readAuth: "工艺", writeAuth: "适航工程", rowScope: "按厂房", masking: "无", revertPolicy: "支持撤销", actionLogType: "[Log] adjustFastenerTorqueSpec" },
+          testRun: { inputSummary: "STN-42 · torque_spec_nm: 42.0 → 45.0 N·m", edits: [{ objectPk: "AssemblyStation / STN-42", prop: "torque_spec_nm", from: "42.0", to: "45.0" }], steps: [{ name: "1. 力矩范围校验", status: "通过", ms: "5 ms" }], webhookDryRun: "无" },
+          metrics: { successRate: "100%", p95Ms: "84 ms", calls30d: "68", topFailure: "无" }
+        },
+        {
+          id: "raiseNonConformanceReport", apiName: "raiseNonConformanceReport", displayName: "上报总装质量异常",
+          targetObject: "QualityNCR", status: "Active", triggerModes: "人工 · 视觉检测", approvalMode: "自动受理", version: "v9",
+          description: "创建 NCR 并自动锁定关联工位转位权限。",
+          parameters: [{ apiName: "station", label: "涉事工位", type: "ObjectReference<AssemblyStation>", valueType: "AssetId", required: "必填", source: "现场", constraint: "活跃" }],
+          rules: [{ order: "Step 1", kind: "Create Object", target: "QualityNCR", detail: "生成 NCR 并挂起工位。" }],
+          criteria: [{ kind: "必填依据", expr: "evidence_photo_id != null", failMsg: "拦截：需附现场测量或影像证据", scope: "Main" }],
+          sideEffects: [{ position: "规则之后", kind: "Notification", name: "MRB 审理通知", target: "适航审理组", branchPolicy: "仅 Main", detail: "即时推送" }],
+          permissions: { readAuth: "全厂", writeAuth: "质检员+", rowScope: "按厂房", masking: "无", revertPolicy: "不可撤销", actionLogType: "[Log] raiseNonConformanceReport" },
+          testRun: { inputSummary: "新建 NCR-2141 绑定 STN-42", edits: [{ objectPk: "QualityNCR / NCR-2141", prop: "status", from: "(new)", to: "open_mrb" }], steps: [{ name: "1. 证据完整性检验", status: "通过", ms: "8 ms" }], webhookDryRun: "无" },
+          metrics: { successRate: "99.8%", p95Ms: "95 ms", calls30d: "140", topFailure: "缺少测量证据" }
+        },
+        {
+          id: "closeAirworthinessHold", apiName: "closeAirworthinessHold", displayName: "适航放行闭环确认",
+          targetObject: "QualityNCR", status: "Active", triggerModes: "人工 · 工作流", approvalMode: "提交人≠适航代表", version: "v5",
+          description: "完成返工复检并由适航代表签批闭环放行。",
+          parameters: [{ apiName: "ncr", label: "NCR 单", type: "ObjectReference<QualityNCR>", valueType: "OrderId", required: "必填", source: "工作流", constraint: "reworked" }],
+          rules: [{ order: "Step 1", kind: "Modify Object", target: "QualityNCR", detail: "关闭 NCR 并释放工位。" }],
+          criteria: [{ kind: "四眼原则", expr: "CurrentUser.id != ncr.submitter_id", failMsg: "拦截：禁止自建自闭环", scope: "Main" }],
+          sideEffects: [{ position: "规则之后", kind: "Schedule Build", name: "适航履历归档", target: "as9100_tail_dossier", branchPolicy: "仅 Main", detail: "固化架次档案" }],
+          permissions: { readAuth: "适航审计", writeAuth: "适航代表", rowScope: "全局", masking: "无", revertPolicy: "不可撤销", actionLogType: "[Log] closeAirworthinessHold" },
+          testRun: { inputSummary: "NCR-2140 · status: reworked → closed", edits: [{ objectPk: "QualityNCR / NCR-2140", prop: "status", from: "reworked", to: "closed" }], steps: [{ name: "1. 适航四眼原则", status: "通过", ms: "6 ms" }], webhookDryRun: "无" },
+          metrics: { successRate: "100%", p95Ms: "76 ms", calls30d: "132", topFailure: "无" }
+        }
+      ],
+      runtime: {
+        pipeline: [
+          { step: "1. 数据", state: "已完成", detail: "mes_final_assembly 与 PLM 构型流" },
+          { step: "2. 本体", state: "已完成", detail: "AssemblyStation STN-42 与 MSN-0812 关联" },
+          { step: "3. 规则", state: "已完成", detail: "命中适航未决 NCR 校验规则 v11" },
+          { step: "4. 动作", state: "拦截验证", detail: "switchStationAssemblySequence 校验" },
+          { step: "5. 审批", state: "双人复核", detail: "周工(工艺) ≠ 适航代表" },
+          { step: "6. 写回", state: "OSv2 队列", detail: "Offset #52019 原子提交" },
+          { step: "7. 效果回看", state: "节拍恢复", detail: "未阻塞主脉动线转位" }
+        ],
+        blockedCases: [
+          { id: "blk-ae1", kind: "越权 Action 拦截", badge: "权限红线 · 已拦截", actor: "二号厂房工艺员", actionName: "switchStationAssemblySequence", objectRef: "AssemblyStation / STN-42 (一号总装厂房)", reason: "跨总装厂房行级权限受限，禁止调整其他厂房工位顺序。", triggeredCriterion: "总装厂房行级权限", evidence: ["用户授权：二号厂房", "目标工位：一号厂房"], fallbackOutput: "操作已拦截并留痕。" },
+          { id: "blk-ae2", kind: "无源推论拦截", badge: "无源红线 · 已拦截", actor: "Aero-Planner-Bot", actionName: "switchStationAssemblySequence", objectRef: "AssemblyStation / STN-44", reason: "未引用工艺偏离单且工位尚有未关闭关键 NCR，系统拒绝加速放行。", triggeredCriterion: "适航红线约束 AND 偏离单依据", evidence: ["open_critical_ncr_count = 1"], fallbackOutput: "拦截切序请求，要求先行处置 NCR。" },
+          { id: "blk-ae3", kind: "关键测点缺失拦截", badge: "禁编造 · 转人工", actor: "力矩校准流", actionName: "adjustFastenerTorqueSpec", objectRef: "AssemblyStation / STN-41", reason: "无线扭矩扳手回传缺失，严禁根据均值编造复检力矩。", triggeredCriterion: "测量证据完整性", evidence: ["历史参考区间：[41.5, 44.2] N·m (置信度 0.63)"], fallbackOutput: "输出区间 [41.5, 44.2] N·m，转质量检验员人工复测。" }
+        ],
+        approvalCard: { requestId: "APR-AERO-309", actionName: "switchStationAssemblySequence", submitter: "周工 (总装工艺)", reviewer: "张总 (适航代表 · 提交人≠复核人)", status: "待复核", submittedAt: "2026-12-14 17:25:40", payloadSummary: "STN-42：nominal_seq → parallel_rework", diffSummary: "0 个关键 NCR 阻塞；MES 工步预检通过。" },
+        scenarios: [
+          { id: "sc-ae-main", name: "Main (总装主干)", kind: "Baseline", ttl: "永久", rebaseAt: "实时", author: "系统", kpiA: "月交付架次 4 架", kpiB: "工位阻塞率 6.2%", stagedEdits: "0", status: "基线" },
+          { id: "sc-ae-reseq", name: "缺件工位并行重排沙箱", kind: "Persisted Scenario", ttl: "31 天 TTL", rebaseAt: "每 10 分钟 Rebase", author: "周工", kpiA: "月交付架次 5 架", kpiB: "工位阻塞率 1.8%", stagedEdits: "5 条 Edits", status: "可合并回主干" }
+        ],
+        automations: [
+          { name: "缺件预警触发工位重排建议", triggerType: "条件触发", condition: "MajorComponent 齐套延迟 > 4h", actionName: "switchStationAssemblySequence (进 Scenario)", boundary: "必须经适航代表人工评审", status: "运行中", successRate: "99.9%", p95: "130 ms" }
+        ]
+      },
+      writeback: {
+        architectureNodes: [
+          { role: "1. 只读源层", title: "Backing Dataset (MES/PLM)", detail: "mes_final_assembly 与 PLM EBOM/MBOM 保持只读基准。", tint: "#FFFFFF" },
+          { role: "2. 持久编辑层", title: "OSv2 Offset Queue", detail: "工位顺序与 NCR 闭环写入 Offset #52019 队列。", tint: "#E4EFEC" },
+          { role: "3. 读时融合", title: "Object Storage v2 Query", detail: "实时读取构型基线与 OSv2 最新适航状态。", tint: "#E6EDF5" },
+          { role: "4. 可选物化", title: "Materialized Dataset", detail: "物化 as9100_tail_dossier 满足适航长期归档。", tint: "#FBF0DC" }
+        ],
+        editQueue: [{ offset: "#52019", ts: "17:25:44 UTC+8", actor: "张总", actionName: "switchStationAssemblySequence", objectPk: "STN-42", prop: "seq_mode", before: "nominal_seq", after: "parallel_rework", mode: "batched", status: "已提交索引" }],
+        materializations: [{ dataset: "as9100_tail_dossier", schedule: "每日 + 放行触发", lastOffset: "#52019", lagSec: "2s", consumers: "适航局审查档案库", status: "健康" }],
+        editOnlyProps: [{ prop: "AssemblyStation.mrb_note", desc: "纯编辑层适航审理备注。" }],
+        webhookCompare: [
+          { type: "Writeback Webhook (前置)", timing: "规则前", count: "1 个", failure: "MES 拒收则整笔回滚", branch: "分支跳过" },
+          { type: "Side-effect Webhook (后置)", timing: "落盘后", count: "多个", failure: "尽力而为", branch: "仅 Main" }
+        ],
+        actionLogs: [{ logId: "LOG-52019", who: "周工 → 张总(审)", when: "2026-12-14 17:25:44", auth: "Assy_Eng + Airworthiness", objectRef: "AssemblyStation / STN-42", actionName: "switchStationAssemblySequence", result: "成功 (OSv2 #52019)", rawRowRef: "mes_final_assembly#row_42", ruleVer: "ruleAirworthinessHoldGuard@v11", modelVer: "-" }],
+        editHistory: [{ ts: "2026-12-14 17:25:44 UTC", objectPk: "STN-42", prop: "seq_mode", before: "nominal_seq", after: "parallel_rework", sourceAction: "switchStationAssemblySequence", actor: "张总" }],
+        revertInfo: { latestActionId: "LOG-52019", actor: "仅执行人本人", eligible: "Toast 窗口内", limitations: ["不撤销已下发 MES 工步广播", "适航签批类 Action 禁止撤销"] },
+        feedbackLoop: [{ id: "FB-AE1", source: "总装车间班长纠偏", correction: "密封胶固化未满 12h 禁止进入钻铆工步", targetOntologyItem: "ruleSealantCureGuard@v12", status: "已确认入提案" }]
+      },
+      functionsRules: {
+        items: [
+          { id: "RAE-01", name: "ruleAirworthinessHoldGuard", kind: "阈值型", version: "v11", status: "已启用", priority: "P0 · 适航红线", sourceDoc: "《AS9100 总装放行规范》", conditionSummary: "open_critical_ncr_count > 0 时锁定工位切序", actionBinding: "switchStationAssemblySequence" },
+          { id: "RAE-02", name: "ruleSupplierLotRecallTrace", kind: "多跳推理型", version: "v8", status: "已启用", priority: "P1 · 追溯推理", sourceDoc: "质量追溯管理程序", conditionSummary: "QualityNCR → MajorComponent → 同供应商批次全部 AircraftTail", actionBinding: "raiseNonConformanceReport" }
+        ],
+        trace: {
+          triggerEvent: "STN-42 请求切换至 parallel_rework",
+          matchedRules: ["ruleAirworthinessHoldGuard@v11"],
+          inputFacts: ["STN-42.open_critical_ncr_count = 0", "偏离单 DEV-092 已审批"],
+          derivationSteps: ["Step 1: 检索关联 NCR 全部为已闭环", "Step 2: 允许切入并行返工模式"],
+          conclusion: "校验通过，允许提交复核。"
+        },
+        arbitration: { conflictCase: "交付提速规则 vs 适航放行红线", winner: "ruleAirworthinessHoldGuard (P0 适航)", loser: "ruleScheduleExpedite", hierarchyNote: "适航安全绝对高于交付排程。", cycleCheckStatus: "DAG 无环检查通过" },
+        metrics: { evals30d: "94,200", p95Ms: "19 ms", errorRate: "0.00%" }
+      },
+      proposals: {
+        list: [{ id: "PROP-305", title: "MajorComponent 间隙字段标准化为 ToleranceMm", tab: "In review", author: "李工", reviewer: "周工", branch: "feat/tolerance-double", status: "待迁移确认", updatedAt: "2 小时前", changesCount: "2", hasBreaking: "含破坏性变更" }],
+        diff: [{ resourceKind: "Property", resourceName: "MajorComponent.clearance_mm", changeType: "类型变更 (String → Double)", detail: "包含 94 条历史 edits", breaking: "破坏性变更", migrationRequired: "需选择迁移策略" }],
+        migrations: [{ id: "MIG-AE1", target: "MajorComponent.clearance_mm", breakingChange: "String → Double", selectedStrategy: "Cast existing edits to Double", options: ["Drop all property edits", "Cast existing edits to Double"], funnelStatus: "准备水合" }],
+        impact: [{ kind: "指标", name: "大部件装配间隙 CPK", impactLevel: "口径更新", detail: "数值型聚合无需正则解析" }],
+        envExport: { sourceEnv: "Staging", targetEnv: "Prod (ont-aero-assy)", bundleVer: "aero-v11.2.json", status: "就绪" }
+      },
+      governance: {
+        roles: [{ role: "Airworthiness_Rep", scope: "全局适航审理与放行", members: "6 人", permissions: "Read + 放行签名" }],
+        rowPolicies: [{ objectType: "AssemblyStation", policyName: "总装厂房行级隔离", expr: "object.hangar_zone == user.hangar", enforcement: "全渠道强制" }],
+        fieldMasking: [{ field: "AircraftTail.customer_airline_code", policy: "交付前脱敏", channels: "外部导出 · Agent" }],
+        usageMetrics: { totalReads: "91,800", totalWrites: "842", activeUsers: "44", topApps: [{ app: "总装脉动线指挥台", reads: "61,200", writes: "580", status: "正常" }] },
+        monitoringRules: [{ name: "switchStationAssemblySequence 失败告警", scope: "Dynamic Scope: 总装脉动线指挥台", ruleType: "Failures in window", threshold: "> 1 次", current: "0 次", status: "健康" }]
+      }
+    }
+  }
+};

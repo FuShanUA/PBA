@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width,initial-scale=1" name="viewport"/>
+<title>合同详情</title>
+<style>
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;max-width:760px;margin:0 auto;padding:40px 20px;line-height:1.7;color:#242424}
+h1{font-size:1.5em;line-height:1.4;margin-bottom:4px}
+.meta{color:#6b7280;font-size:0.9em;margin-bottom:18px}
+.grid{display:grid;grid-template-columns:110px 1fr;gap:6px 16px;font-size:0.92em;margin:18px 0;padding:14px 0;border-top:1px solid #e5e7eb;border-bottom:1px solid #e5e7eb}
+.grid dt{color:#6b7280}
+.grid dd{margin:0}
+.kind{display:inline-block;padding:1px 8px;border-radius:4px;background:#eef2ff;color:#3730a3;font-size:0.85em;margin-left:6px}
+.kind.new{background:#f0fdf4;color:#166534}
+.kind.update{background:#fff7ed;color:#9a3412}
+.text{margin:18px 0;font-size:0.96em}
+.text h2{font-size:0.95em;margin-bottom:6px}
+.text p{margin:0;white-space:pre-wrap;word-break:break-word}
+.orig{margin:14px 0;font-size:0.88em;color:#4b5563}
+.orig summary{cursor:pointer;color:#6b7280;font-size:0.9em;margin-bottom:6px}
+.orig p{margin:0;white-space:pre-wrap;word-break:break-word;line-height:1.65}
+.links{margin-top:24px;display:flex;gap:12px;flex-wrap:wrap}
+.links a{display:inline-block;padding:8px 14px;border:1px solid #d1d5db;border-radius:6px;text-decoration:none;color:#111827;font-size:0.9em}
+.links a:hover{background:#f3f4f6}
+.empty{padding:60px 20px;text-align:center;color:#6b7280}
+.rt{color:#6b7280;font-size:0.85em}
+</style>
+</head>
+<body>
+<div id="app"><div class="empty">加载中...</div></div>
+<script>
+(function(){
+var params=new URLSearchParams(window.location.search);
+var slug=params.get("slug")||"";
+fetch("../../data/contracts.json").then(function(r){return r.json()}).then(function(records){
+var rec=null;
+for(var i=0;i<records.length;i++){if(records[i].s===slug){rec=records[i];break}}
+var app=document.getElementById("app");
+if(!rec){app.innerHTML="<div class='empty'>未找到该合同记录</div>";return}
+var kindClass=rec.kind==="新签"?"new":rec.kind==="进展"?"update":"";
+var srcLabel={"x:PLTRs_Palantir":"X · @PLTRs_Palantir","usaspending":"USAspending.gov","dod":"美国国防部合同公告","press":"Palantir 新闻稿","sec":"SEC EDGAR","ted":"欧盟 TED","uk":"英国 Contracts Finder"}[rec.src]||rec.src||"";
+var html="<h1>"+esc(rec.tt||rec.t||"")+"<span class='kind "+kindClass+"'>"+esc(rec.kind||"")+"</span></h1>";
+if(rec.t&&rec.t!==rec.tt)html+="<div class='meta'>"+esc(rec.t)+"</div>";
+html+="<div class='meta'>"+esc(rec.d||"")+(rec.rt?" · 转推":"")+"</div>";
+html+="<dl class='grid'>";
+if(rec.party)html+="<dt>客户 / 机构</dt><dd>"+esc(rec.party)+"</dd>";
+if(rec.value)html+="<dt>合同金额</dt><dd>"+esc(rec.value)+"</dd>";
+if(rec.d)html+="<dt>日期</dt><dd>"+esc(rec.d)+"</dd>";
+if(rec.src)html+="<dt>来源</dt><dd>"+esc(srcLabel)+"</dd>";
+html+="</dl>";
+if(rec.ds_zh){
+html+="<div class='text'><h2>内容中文</h2><p>"+esc(rec.ds_zh)+"</p></div>";
+}
+if(rec.ds){
+html+="<details class='orig'><summary>英文原文</summary><p>"+esc(rec.ds)+"</p></details>";
+}
+html+="<div class='links'>";
+html+="<a href='"+esc(rec.u)+"' target='_blank'>查看原始记录</a>";
+html+="</div>";
+app.innerHTML=html;
+document.title=rec.tt||rec.t||"合同详情";
+}).catch(function(){document.getElementById("app").innerHTML="<div class='empty'>数据加载失败</div>"});
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]})}
+})();
+</script>
+</body>
+</html>
