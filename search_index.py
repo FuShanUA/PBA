@@ -335,8 +335,13 @@ def build(source_filter=None, full=False, quiet=False, progress=None):
     try:
         known = {}
         if not full:
-            for slug, lang, path, mtime, size in conn.execute(
-                    "SELECT slug, lang, path, mtime, size FROM state"):
+            for slug, lang, path, mtime, size, source in conn.execute(
+                    "SELECT slug, lang, path, mtime, size, source FROM state"):
+                # A scoped rebuild deletes every row of that source below, so
+                # its pages must all be re-indexed. Keeping their state here
+                # left unchanged pages deleted and never restored.
+                if source_filter and source == source_filter:
+                    continue
                 known[(slug, lang)] = (path, mtime, size)
 
         wanted = {}

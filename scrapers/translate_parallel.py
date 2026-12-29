@@ -572,6 +572,13 @@ def chunk_text_entries(entries):
 # Sentence terminators. A Chinese comma or enumeration comma is normal in the
 # rendering of an inline fragment, so only these mark a fragment as a sentence.
 TERMINAL_PUNCT = "。！？"
+FUNCTION_WORD_TRANSLATIONS = set(
+    "和 的 与 或 在 是 了 及 对 为 把 被 从 到 中 上 下 个 也 就 都 而 并 等".split()
+)
+TRAILING_FUNCTION_WORDS = {
+    "the", "a", "an", "in", "into", "from", "of", "to", "at", "on", "by", "with",
+    "and", "or", "for", "as", "is", "are", "this", "that", "their", "its",
+}
 
 
 def _cjk_count(text):
@@ -610,6 +617,15 @@ def plausible_pair(source, translated):
         return False
     cjk = _cjk_count(dst)
     if len(src) <= 30 and cjk > 12 and cjk > 3.0 * len(src):
+        return False
+    # A standalone content word cannot collapse to a single Chinese function
+    # word ("Observability" -> "和"); that is a shifted reply. A fragment ending
+    # in a preposition or article legitimately does, because the sentence
+    # continues past the inline element, so those stay allowed.
+    words = src.lower().rstrip(".,:;(").split()
+    if (cjk == 1 and dst in FUNCTION_WORD_TRANSLATIONS
+            and (len(words) >= 2 or len(src) >= 6)
+            and not (words and words[-1] in TRAILING_FUNCTION_WORDS)):
         return False
     return True
 
@@ -671,19 +687,36 @@ def save_translation_cache(cache_path, source_hash, translations):
         json.dump(data, f, ensure_ascii=False)
     os.replace(tmp, cache_path)
 
+_TEXT_CACHE_MEMO = {"mtime": None, "data": {}}
+_TEXT_CACHE_MEMO_LOCK = threading.Lock()
+
+
 def load_text_cache():
+    """Read the shared cache once per on-disk revision.
+
+    prepare_page_state calls this for every page, and the file is tens of
+    megabytes, so re-parsing it per page turned a few hundred pages into
+    minutes of CPU before the first request went out.
+    """
     if not os.path.exists(TEXT_CACHE_PATH):
         return {}
     try:
-        with open(TEXT_CACHE_PATH, "r", encoding="utf-8") as f:
-            data = json.load(f)
-        if not isinstance(data, dict):
-            return {}
-        return {
-            str(source): str(translation)
-            for source, translation in data.items()
-            if source and str(translation).strip()
-        }
+        mtime = os.path.getmtime(TEXT_CACHE_PATH)
+        with _TEXT_CACHE_MEMO_LOCK:
+            if _TEXT_CACHE_MEMO["mtime"] == mtime:
+                return _TEXT_CACHE_MEMO["data"]
+            with open(TEXT_CACHE_PATH, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            if not isinstance(data, dict):
+                return {}
+            parsed = {
+                str(source): str(translation)
+                for source, translation in data.items()
+                if source and str(translation).strip()
+            }
+            _TEXT_CACHE_MEMO["mtime"] = mtime
+            _TEXT_CACHE_MEMO["data"] = parsed
+            return parsed
     except Exception:
         return {}
 
@@ -693,6 +726,14 @@ def save_text_cache(cache):
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(cache, f, ensure_ascii=False, separators=(",", ":"))
     os.replace(tmp, TEXT_CACHE_PATH)
+    # This process is the only writer during a run. Refreshing the memo here
+    # keeps the next reader from re-parsing tens of megabytes after every chunk.
+    try:
+        with _TEXT_CACHE_MEMO_LOCK:
+            _TEXT_CACHE_MEMO["mtime"] = os.path.getmtime(TEXT_CACHE_PATH)
+            _TEXT_CACHE_MEMO["data"] = cache
+    except OSError:
+        pass
 
 def record_text_translations(items, translations):
     with TEXT_CACHE_LOCK:
@@ -1083,7 +1124,10 @@ def run_chunk_job(page_state, items, client):
                 item["text"],
                 translated,
             )
-        record_text_translations([item], {item_id: translated})
+
+    # One shared-cache write per chunk. Recording per node rewrote the whole
+    # multi-megabyte cache for every translated string and serialized the workers.
+    record_text_translations(items, translations)
 
     with CACHE_LOCK:
         save_translation_cache(
