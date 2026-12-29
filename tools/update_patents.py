@@ -371,6 +371,12 @@ def update(progress=None, do_translate: bool = True) -> dict:
                 python = sys.executable
             subprocess.run([python, str(ROOT / "translate_patent_abstracts.py")],
                            cwd=ROOT, capture_output=True, text=True, timeout=3600)
+            progress({"phase": "patent:translate",
+                      "msg": f"[{_ts()}] 生成新专利的软件与应用场景说明..."})
+            subprocess.run([python, str(ROOT / "add_patent_applications.py")],
+                           cwd=ROOT, capture_output=True, text=True, timeout=3600)
+            subprocess.run([python, str(ROOT / "merge_patent_applications.py")],
+                           cwd=ROOT, capture_output=True, text=True, timeout=120)
 
     progress({"phase": "patent:done",
               "msg": f"[{_ts()}] 专利更新完成：新增 {len(new_records)} 件"})

@@ -140,7 +140,9 @@ Palantir Technologies 的美国公开专利，含标题、摘要、CPC 分类、
 
 - 专利：按公开日期查询 Google Patents 上晚于本地最新记录的新公开，下载专利页面，
   用 DashScope 分类到既有分类体系并翻译标题，摘要与通俗解释由
-  `translate_patent_abstracts.py` 增量补全。
+  `translate_patent_abstracts.py` 增量补全；“可能关联的软件与应用场景”由
+  `add_patent_applications.py` 生成（支持 `--shard/--shards` 分片并行），
+  再经 `merge_patent_applications.py` 合并进 `data/patent_abstracts.json`。
 - 合同：X 搜索需要登录态，cookie 默认读取
   `/Users/shanfu/Documents/ChatGPT/Tech Fix/palantir_contracts/cookies.json`
   （可用环境变量 `X_COOKIES` 覆盖）；cookie 失效时该来源自动跳过，其余四个公开
@@ -205,6 +207,8 @@ python3 tools/resolve_url_aliases.py --scan-archived  # 再反向探测已归档
 | `tools/resolve_url_aliases.py` | 解析被上游改名的 URL，生成 `data/url_aliases.json` |
 | `tools/build_videos.py` | 从本地播客/访谈视频库生成 `data/videos.json`（可用 `--enrich` 补全 YouTube 元数据） |
 | `tools/update_patents.py` | 从 Google Patents 增量抓取新公开专利，更新 `data/patents.json` |
+| `add_patent_applications.py` | 为专利生成“可能关联的软件与应用场景”说明，分片写入 `data/patent_applications_shard*.json` |
+| `merge_patent_applications.py` | 合并分片结果到 `data/patent_abstracts.json`（写入前自动备份） |
 | `tools/update_contracts.py` | 增量合并 X、USAspending、IR、DoD、SEC 的合同记录 |
 | `tools/fetch_x_contracts.mjs` | X 合同帖增量搜索（需要登录 cookie） |
 | `complete_docs.py` | 抓取文档正文；`extract_content` 合并页面上全部 markdownDoc 容器 |
