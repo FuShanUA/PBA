@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>回滚管道 [计划弃用]</title>
+<style>
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;max-width:760px;margin:0 auto;padding:40px 20px;line-height:1.7;color:#242424}
+h1{font-size:1.8em;margin-bottom:8px}
+h2{font-size:1.4em;margin-top:24px}
+h3{font-size:1.2em;margin-top:20px}
+img{max-width:100%;height:auto;border-radius:8px}
+pre{overflow-x:auto;background:#f5f5f5;padding:16px;border-radius:8px}
+code{background:#f5f5f5;padding:2px 6px;border-radius:4px;font-size:0.9em}
+a{color:#1a8917}
+table{border-collapse:collapse;width:100%}
+th,td{border:1px solid #ddd;padding:8px;text-align:left}
+</style>
+</head>
+<body>
+<article>
+<article>
+<div class="ptcom-design__markdownDoc__9mtcec" data-pagefind-body="true"><h1 data-pagefind-weight="1" id="user-content-roll-back-a-pipeline-planned-deprecation" level="1" node="[object Object]"><a aria-hidden="true" aria-label="Copy link to section" class="autolink-header" href="#roll-back-a-pipeline-planned-deprecation" tabindex="-1"><svg class="autolink-img" fill="currentColor" height="25" viewbox="0 0 25 25" width="25" xmlns="http://www.w3.org/2000/svg"><path d="M20.368,10.29l-1.839,1.84a.75.75,0,1,1-1.061-1.06l1.84-1.841a3.214,3.214,0,0,0,0-4.539,3.286,3.286,0,0,0-4.538,0L11.411,8.05a2.3,2.3,0,0,0-.3.357,3.188,3.188,0,0,0,.3,4.183.75.75,0,1,1-1.061,1.06,4.664,4.664,0,0,1-.474-6.094,3.625,3.625,0,0,1,.474-.566l3.359-3.36a4.709,4.709,0,1,1,6.659,6.66Zm-7.779.06a.749.749,0,0,0,0,1.06,3.172,3.172,0,0,1,.749,3.353,3.068,3.068,0,0,1-.749,1.187L9.23,19.31a3.286,3.286,0,0,1-4.538,0,3.214,3.214,0,0,1,0-4.539l1.84-1.841a.75.75,0,1,0-1.061-1.06L3.632,13.71a4.709,4.709,0,1,0,6.659,6.66l3.359-3.36a4.546,4.546,0,0,0,1.105-1.756,4.712,4.712,0,0,0-1.105-4.9A.75.75,0,0,0,12.589,10.35Z"></path></svg></a>回滚管道 [计划弃用]</h1>
+<div class="ptcom-design__callout__19o1cwu ptcom-design__warning__19o1cwu"><svg class="ptcom-design__icon__19o1cwu" fill="currentColor" height="20" role="img" viewbox="0 0 20 20" width="20"><path d="M11,2H9L2,15v2H18V15.5ZM10,15a1,1,0,1,1,1-1A1,1,0,0,1,10,15Zm1-3H9V6h2Z"></path></svg><div class="ptcom-design__title__19o1cwu">计划弃用</div><p>回滚管道功能目前处于 <a href="/docs/foundry/platform-overview/development-life-cycle/">计划弃用</a> 开发阶段，将于11月30日之后不可用。我们建议改用 <a href="/docs/foundry/data-lineage/dataset-rollback/">回滚数据集</a> 功能。</p></div>
+<p>在构建管道时，您可能需要将某个 <a href="/docs/foundry/data-integration/datasets/">数据集</a> 及其所有下游依赖项回滚到较早的版本。原因可能有很多，包括以下几种：</p>
+<ul>
+<li>您发现构建数据集所需的逻辑中存在错误，需要将其还原。</li>
+<li>上游源向您的管道推送了不正确的数据。</li>
+<li>发生了故障，您希望快速恢复到管道的较早状态。</li>
+</ul>
+<p>管道回滚功能允许您还原到 <a href="/docs/foundry/data-integration/datasets/#transactions">事务</a> 上游数据集的某个版本。执行回滚时，将使用上游数据集事务的数据溯源来识别其下游数据集及对应的事务，从而创建最终的管道回滚状态。通常，此过程需要多个步骤才能正确回滚每个受影响的数据集。而使用管道回滚，只需下面讨论的几个简单步骤即可完成，并且能够在确认并执行回滚之前预览最终的管道状态。管道回滚还可确保管道的增量性得到保留。</p>
+<p>在设置回滚时，您可以选择排除任何下游数据集；当管道回滚到所选事务时，这些数据集将保持不变。</p>
+<div class="ptcom-design__callout__19o1cwu ptcom-design__warning__19o1cwu"><svg class="ptcom-design__icon__19o1cwu" fill="currentColor" height="20" role="img" viewbox="0 0 20 20" width="20"><path d="M11,2H9L2,15v2H18V15.5ZM10,15a1,1,0,1,1,1-1A1,1,0,0,1,10,15Zm1-3H9V6h2Z"></path></svg><p>如果数据集支撑某个 <a href="/docs/foundry/object-link-types/object-types-overview/">对象类型</a> 且使用 Object Storage v2 存储，则需要手动干预以确保对象类型已 <a href="/docs/foundry/object-indexing/funnel-batch-pipelines/#full-reindexing-special-cases">重新索引</a> ，即成功运行 <a href="/docs/foundry/object-indexing/funnel-batch-pipelines/#replacement-pipelines">替换管道</a> 以反映回滚后的状态。</p></div>
+<h2 data-pagefind-weight="0.9" id="user-content-execute-a-pipeline-rollback" level="2" node="[object Object]"><a aria-hidden="true" aria-label="Copy link to section" class="autolink-header" href="#execute-a-pipeline-rollback" tabindex="-1"><svg class="autolink-img" fill="currentColor" height="25" viewbox="0 0 25 25" width="25" xmlns="http://www.w3.org/2000/svg"><path d="M20.368,10.29l-1.839,1.84a.75.75,0,1,1-1.061-1.06l1.84-1.841a3.214,3.214,0,0,0,0-4.539,3.286,3.286,0,0,0-4.538,0L11.411,8.05a2.3,2.3,0,0,0-.3.357,3.188,3.188,0,0,0,.3,4.183.75.75,0,1,1-1.061,1.06,4.664,4.664,0,0,1-.474-6.094,3.625,3.625,0,0,1,.474-.566l3.359-3.36a4.709,4.709,0,1,1,6.659,6.66Zm-7.779.06a.749.749,0,0,0,0,1.06,3.172,3.172,0,0,1,.749,3.353,3.068,3.068,0,0,1-.749,1.187L9.23,19.31a3.286,3.286,0,0,1-4.538,0,3.214,3.214,0,0,1,0-4.539l1.84-1.841a.75.75,0,1,0-1.061-1.06L3.632,13.71a4.709,4.709,0,1,0,6.659,6.66l3.359-3.36a4.546,4.546,0,0,0,1.105-1.756,4.712,4.712,0,0,0-1.105-4.9A.75.75,0,0,0,12.589,10.35Z"></path></svg></a>执行管道回滚</h2>
+<ol>
+<li>导航到 <a href="/docs/foundry/data-lineage/overview/">调度指标</a> 包含您要回滚的上游数据集的图。</li>
+<li>在图中选择该数据集。然后，从图顶部的分支选择器中选择您要执行回滚的分支。</li>
+<li>选择 <strong>查看节点属性</strong> 在右侧面板中。 <br/><br/>
+<img alt='The "View node properties" panel.' height="600" node="[object Object]" src="/docs/resources/foundry/data-lineage/click-rollback.png" style="aspect-ratio:1805 / 741" width="1461.5384615384614"/> <br/><br/></li>
+<li>选择 <strong>操作</strong>，然后选择 <strong>回滚</strong>.</li>
+<li>自动预览行为 <strong>所选事务</strong>中，选择您要回滚到的事务。</li>
+</ol>
+<p><img alt="Choose the transaction to which you would like to roll back." height="229" node="[object Object]" src="/docs/resources/foundry/data-lineage/select-transaction.png" style="aspect-ratio:334 / 229" width="334"/></p>
+<p>选择事务后，系统将自动找到下游数据集，并显示执行回滚后它们将还原到的状态。</p>
+<p>无法回滚的资源类型（包括流式数据集、媒体集和受限视图）将显示在 <strong>不支持的资源</strong> 部分下。您没有 <code>Edit</code> 访问权限的事务型数据集也将包含在此列表中。</p>
+<ol start="6">
+<li>选择每个数据集下方的时间戳以导航到 <a href="/docs/foundry/dataset-preview/overview/#history"><strong>历史记录</strong> page</a> 输入的历史记录，其中对应的事务将被高亮显示。 <br/><br/>
+<img alt="Preview the state of your pipeline after a rollback." height="600" node="[object Object]" src="/docs/resources/foundry/data-lineage/preview-rollback-panel.png" style="aspect-ratio:450 / 865" width="312.1387283236994"/> <br/><br/></li>
+<li>通过选择数据集名称右侧的 <strong>—</strong> 来选择要从回滚中排除的数据集。一旦从回滚中排除，该数据集将显示在 <strong>从回滚中排除的数据集</strong> section. <br/><br/>
+<img alt="Exclude a dataset from rollback." height="349" node="[object Object]" src="/docs/resources/foundry/data-lineage/exclude-from-rollback.png" style="aspect-ratio:348 / 349" width="348"/> <br/><br/></li>
+<li>要将已排除的数据集重新加入回滚，请选择 <strong>+</strong> 数据集名称右侧的选项。 <br/><br/>
+<img alt="Add an excluded dataset back for rollback." height="140" node="[object Object]" src="/docs/resources/foundry/data-lineage/add-to-rollback.png" style="aspect-ratio:348 / 140" width="348"/> <br/><br/></li>
+<li>确定所需回滚的状态后，请选择 <strong>回滚</strong>。此时将出现确认对话框。 <br/><br/>
+<img alt="Confirm the rollback." height="396" node="[object Object]" src="/docs/resources/foundry/data-lineage/rollback-confirmation-required.png" style="aspect-ratio:499 / 396" width="499"/> <br/><br/></li>
+<li>输入分支名称进行确认，然后选择 <strong>确认回滚</strong> 以继续。 <br/><br/>
+<img alt="Rollback complete." height="555" node="[object Object]" src="/docs/resources/foundry/data-lineage/rollback-complete.png" style="aspect-ratio:641 / 555" width="641"/> <br/><br/></li>
+<li>回滚完成后，导航到 <strong>历史记录</strong> 数据集的选项卡，注意已回滚的事务现在已被划掉，如下所示：</li>
+</ol>
+<p><img alt="The transaction is crossed out after a successful rollback." height="600" node="[object Object]" src="/docs/resources/foundry/data-lineage/branch-pointer-updated.png" style="aspect-ratio:2153 / 684" width="1888.5964912280701"/></p>
+<h2 data-pagefind-weight="0.9" id="user-content-warnings" level="2" node="[object Object]"><a aria-hidden="true" aria-label="Copy link to section" class="autolink-header" href="#warnings" tabindex="-1"><svg class="autolink-img" fill="currentColor" height="25" viewbox="0 0 25 25" width="25" xmlns="http://www.w3.org/2000/svg"><path d="M20.368,10.29l-1.839,1.84a.75.75,0,1,1-1.061-1.06l1.84-1.841a3.214,3.214,0,0,0,0-4.539,3.286,3.286,0,0,0-4.538,0L11.411,8.05a2.3,2.3,0,0,0-.3.357,3.188,3.188,0,0,0,.3,4.183.75.75,0,1,1-1.061,1.06,4.664,4.664,0,0,1-.474-6.094,3.625,3.625,0,0,1,.474-.566l3.359-3.36a4.709,4.709,0,1,1,6.659,6.66Zm-7.779.06a.749.749,0,0,0,0,1.06,3.172,3.172,0,0,1,.749,3.353,3.068,3.068,0,0,1-.749,1.187L9.23,19.31a3.286,3.286,0,0,1-4.538,0,3.214,3.214,0,0,1,0-4.539l1.84-1.841a.75.75,0,1,0-1.061-1.06L3.632,13.71a4.709,4.709,0,1,0,6.659,6.66l3.359-3.36a4.546,4.546,0,0,0,1.105-1.756,4.712,4.712,0,0,0-1.105-4.9A.75.75,0,0,0,12.589,10.35Z"></path></svg></a>警告</h2>
+<p>根据当前状态与回滚事务之间管道的变化情况，您可能会在选定进行下游回滚的数据集上收到以下警告之一：</p>
+<ul>
+<li>如果回滚事务是使用与最新事务不同的 JobSpec（逻辑）构建的，该事务将显示以下警告： <code>The dataset logic was changed after the selected transaction time. Rolling back this dataset will not revert logic changes.</code> 如果您收到此警告，您可能需要检查逻辑随时间的变化情况，并确定是否可以在回滚之后以及任何新数据集构建之前再次应用该逻辑。 <br/><br/>
+<img alt="Logic was changed after selected rollback transaction." height="157" node="[object Object]" src="/docs/resources/foundry/data-lineage/jobspec-changed-after-rollback.png" style="aspect-ratio:340 / 157" width="340"/> <br/><br/></li>
+<li>如果某个下游数据集在所选回滚事务发生时不存在，该数据集将显示以下警告： <code>This dataset did not exist at the time of the transaction selected for rollback. Its incremental state will be reset, though transactions and data will be unchanged after rollback. It will run as a snapshot in the next build.</code> 如果您收到此警告，回滚将重置该数据集的作业历史，就像它从未被构建过一样。该数据集的下一次构建将不会以增量方式运行（如果该数据集是增量数据集），因为它将被视为首次构建的全新数据集。</li>
+</ul>
+<p><img alt="Empty input after rollback." height="193" node="[object Object]" src="/docs/resources/foundry/data-lineage/empty-input-after-rollback.png" style="aspect-ratio:271 / 193" width="271"/></p>
+<h2 data-pagefind-weight="0.9" id="user-content-considerations-and-limitations" level="2" node="[object Object]"><a aria-hidden="true" aria-label="Copy link to section" class="autolink-header" href="#considerations-and-limitations" tabindex="-1"><svg class="autolink-img" fill="currentColor" height="25" viewbox="0 0 25 25" width="25" xmlns="http://www.w3.org/2000/svg"><path d="M20.368,10.29l-1.839,1.84a.75.75,0,1,1-1.061-1.06l1.84-1.841a3.214,3.214,0,0,0,0-4.539,3.286,3.286,0,0,0-4.538,0L11.411,8.05a2.3,2.3,0,0,0-.3.357,3.188,3.188,0,0,0,.3,4.183.75.75,0,1,1-1.061,1.06,4.664,4.664,0,0,1-.474-6.094,3.625,3.625,0,0,1,.474-.566l3.359-3.36a4.709,4.709,0,1,1,6.659,6.66Zm-7.779.06a.749.749,0,0,0,0,1.06,3.172,3.172,0,0,1,.749,3.353,3.068,3.068,0,0,1-.749,1.187L9.23,19.31a3.286,3.286,0,0,1-4.538,0,3.214,3.214,0,0,1,0-4.539l1.84-1.841a.75.75,0,1,0-1.061-1.06L3.632,13.71a4.709,4.709,0,1,0,6.659,6.66l3.359-3.36a4.546,4.546,0,0,0,1.105-1.756,4.712,4.712,0,0,0-1.105-4.9A.75.75,0,0,0,12.589,10.35Z"></path></svg></a>注意事项和限制</h2>
+<p>回滚管道时，请牢记以下注意事项：</p>
+<ul>
+<li>仅事务性数据集支持回滚。任何其他下游资源（包括媒体集、流式数据集或虚拟表）将保持不变。
+<ul>
+<li>这些资源将显示在回滚预览面板的 <strong>不支持的资源</strong> 部分。</li>
+</ul>
+</li>
+<li>您只能回滚到 <em>成功的</em> transaction.</li>
+<li>无法回滚到 <a href="/docs/foundry/retention/overview/">保留事务</a>
+<ul>
+<li>但是，您可以回滚到 <code>DELETE</code> 保留事务。</li>
+</ul>
+</li>
+<li>您只能回滚您有权访问的数据集。如果您无权访问某些下游数据集，它们 <strong>不会</strong> 被回滚。
+<ul>
+<li>有可能在某个上游数据集上拥有 <code>Edit</code> 访问权限，而该上游数据集随后用于构建一个您仅拥有 <code>View</code> 访问权限的下游数据集。在这种情况下，该下游数据集将被视为“不受支持的资源”。</li>
+</ul>
+</li>
+<li>只有具有 <a href="/docs/foundry/data-integration/builds/#jobs-and-jobspecs">JobSpec</a> 的事务性数据集才能被回滚；上传的数据集不支持回滚。</li>
+<li>最多 <strong>50 个事务</strong> 可在给定时间内在上游数据集上回滚。</li>
+</ul></div>
+</article>
+</article>
+</body>
+</html>

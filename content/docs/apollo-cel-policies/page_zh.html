@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CEL 策略</title>
+<style>
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;max-width:760px;margin:0 auto;padding:40px 20px;line-height:1.7;color:#242424}
+h1{font-size:1.8em;margin-bottom:8px}
+h2{font-size:1.4em;margin-top:24px}
+h3{font-size:1.2em;margin-top:20px}
+img{max-width:100%;height:auto;border-radius:8px}
+pre{overflow-x:auto;background:#f5f5f5;padding:16px;border-radius:8px}
+code{background:#f5f5f5;padding:2px 6px;border-radius:4px;font-size:0.9em}
+a{color:#1a8917}
+table{border-collapse:collapse;width:100%}
+th,td{border:1px solid #ddd;padding:8px;text-align:left}
+</style>
+</head>
+<body>
+<article>
+<article>
+<div class="ptcom-design__markdownDoc__9mtcec" data-pagefind-body="true"><h1 data-pagefind-weight="7" id="user-content-cel-policies" level="1" node="[object Object]"><a aria-hidden="true" aria-label="Copy link to section" class="autolink-header" href="#cel-policies" tabindex="-1"><svg class="autolink-img" fill="currentColor" height="25" viewbox="0 0 25 25" width="25" xmlns="http://www.w3.org/2000/svg"><path d="M20.368,10.29l-1.839,1.84a.75.75,0,1,1-1.061-1.06l1.84-1.841a3.214,3.214,0,0,0,0-4.539,3.286,3.286,0,0,0-4.538,0L11.411,8.05a2.3,2.3,0,0,0-.3.357,3.188,3.188,0,0,0,.3,4.183.75.75,0,1,1-1.061,1.06,4.664,4.664,0,0,1-.474-6.094,3.625,3.625,0,0,1,.474-.566l3.359-3.36a4.709,4.709,0,1,1,6.659,6.66Zm-7.779.06a.749.749,0,0,0,0,1.06,3.172,3.172,0,0,1,.749,3.353,3.068,3.068,0,0,1-.749,1.187L9.23,19.31a3.286,3.286,0,0,1-4.538,0,3.214,3.214,0,0,1,0-4.539l1.84-1.841a.75.75,0,1,0-1.061-1.06L3.632,13.71a4.709,4.709,0,1,0,6.659,6.66l3.359-3.36a4.546,4.546,0,0,0,1.105-1.756,4.712,4.712,0,0,0-1.105-4.9A.75.75,0,0,0,12.589,10.35Z"></path></svg></a>CEL 策略</h1>
+<p>Apollo 使用 <a href="https://cel.dev/">通用表达式语言（CEL）</a> 策略来确定在变更请求应用之前必须由谁进行审批。
+当变更请求被打开时，Apollo 会评估该空间所有已启用的策略，并使用评估结果来设置审阅者要求。</p>
+<p>CEL 是一种用于编写嵌入在应用程序中的策略的开源标准，业界许多其他平台都在使用，包括 <a href="https://kubernetes.io/docs/reference/using-api/cel/">Kubernetes ↗</a> 和 Google Cloud。CEL 语言的语法简单直接，类似于 C、C++、Java、JavaScript 和 Go 中的表达式。要开始使用 CEL，请参阅其 <a href="https://github.com/cel-expr/cel-spec/blob/master/doc/langdef.md">语言定义 ↗</a>.</p>
+<h2 data-pagefind-weight="6.3" id="user-content-evaluation-model" level="2" node="[object Object]"><a aria-hidden="true" aria-label="Copy link to section" class="autolink-header" href="#evaluation-model" tabindex="-1"><svg class="autolink-img" fill="currentColor" height="25" viewbox="0 0 25 25" width="25" xmlns="http://www.w3.org/2000/svg"><path d="M20.368,10.29l-1.839,1.84a.75.75,0,1,1-1.061-1.06l1.84-1.841a3.214,3.214,0,0,0,0-4.539,3.286,3.286,0,0,0-4.538,0L11.411,8.05a2.3,2.3,0,0,0-.3.357,3.188,3.188,0,0,0,.3,4.183.75.75,0,1,1-1.061,1.06,4.664,4.664,0,0,1-.474-6.094,3.625,3.625,0,0,1,.474-.566l3.359-3.36a4.709,4.709,0,1,1,6.659,6.66Zm-7.779.06a.749.749,0,0,0,0,1.06,3.172,3.172,0,0,1,.749,3.353,3.068,3.068,0,0,1-.749,1.187L9.23,19.31a3.286,3.286,0,0,1-4.538,0,3.214,3.214,0,0,1,0-4.539l1.84-1.841a.75.75,0,1,0-1.061-1.06L3.632,13.71a4.709,4.709,0,1,0,6.659,6.66l3.359-3.36a4.546,4.546,0,0,0,1.105-1.756,4.712,4.712,0,0,0-1.105-4.9A.75.75,0,0,0,12.589,10.35Z"></path></svg></a>评估模型</h2>
+<p>策略在单个 Entity 变更的级别上运行，而不是在整个变更请求的级别上运行。一个修改两个 Entity 的变更请求会产生两次独立的策略评估，并可能为每个 Entity 产生不同的审阅者要求。</p>
+<p>所有已启用的策略都会针对每个输入进行评估。它们产生的审阅者要求以 AND 语义组合，这意味着必须满足每个策略的所有要求之后才能批准变更。</p>
+<p>如果某个策略不适用于给定的变更，它必须返回 <code>no_op()</code>。这表示该策略对该变更没有意见，其结果将被丢弃。其他策略将继续正常评估。如果所有已启用的策略都返回 <code>no_op()</code> 对于给定的变更，Apollo 将返回错误。</p>
+<h2 data-pagefind-weight="6.3" id="user-content-policy-structure" level="2" node="[object Object]"><a aria-hidden="true" aria-label="Copy link to section" class="autolink-header" href="#policy-structure" tabindex="-1"><svg class="autolink-img" fill="currentColor" height="25" viewbox="0 0 25 25" width="25" xmlns="http://www.w3.org/2000/svg"><path d="M20.368,10.29l-1.839,1.84a.75.75,0,1,1-1.061-1.06l1.84-1.841a3.214,3.214,0,0,0,0-4.539,3.286,3.286,0,0,0-4.538,0L11.411,8.05a2.3,2.3,0,0,0-.3.357,3.188,3.188,0,0,0,.3,4.183.75.75,0,1,1-1.061,1.06,4.664,4.664,0,0,1-.474-6.094,3.625,3.625,0,0,1,.474-.566l3.359-3.36a4.709,4.709,0,1,1,6.659,6.66Zm-7.779.06a.749.749,0,0,0,0,1.06,3.172,3.172,0,0,1,.749,3.353,3.068,3.068,0,0,1-.749,1.187L9.23,19.31a3.286,3.286,0,0,1-4.538,0,3.214,3.214,0,0,1,0-4.539l1.84-1.841a.75.75,0,1,0-1.061-1.06L3.632,13.71a4.709,4.709,0,1,0,6.659,6.66l3.359-3.36a4.546,4.546,0,0,0,1.105-1.756,4.712,4.712,0,0,0-1.105-4.9A.75.75,0,0,0,12.589,10.35Z"></path></svg></a>策略结构</h2>
+<p>一个策略由以下部分组成：</p>
+<ul>
+<li>An <strong>表达式字符串</strong> 它必须返回诸如 <code>approve()</code>, <code>reject()</code>, <code>no_op()</code>，或 <code>require_role()</code>。请参阅 <a href="/docs/apollo/cel-policies/cel-functions/">响应类型</a> 以查看完整列表。</li>
+<li>可选 <strong>命名变量</strong>每个变量都由名称、类型和值定义。在表达式中使用 <code>{{ policyVariable.variableName }}</code> 占位符来引用变量，占位符会在评估之前被替换为配置的值。这样，管理员无需修改表达式即可配置策略。</li>
+</ul>
+<h2 data-pagefind-weight="6.3" id="user-content-input-fields" level="2" node="[object Object]"><a aria-hidden="true" aria-label="Copy link to section" class="autolink-header" href="#input-fields" tabindex="-1"><svg class="autolink-img" fill="currentColor" height="25" viewbox="0 0 25 25" width="25" xmlns="http://www.w3.org/2000/svg"><path d="M20.368,10.29l-1.839,1.84a.75.75,0,1,1-1.061-1.06l1.84-1.841a3.214,3.214,0,0,0,0-4.539,3.286,3.286,0,0,0-4.538,0L11.411,8.05a2.3,2.3,0,0,0-.3.357,3.188,3.188,0,0,0,.3,4.183.75.75,0,1,1-1.061,1.06,4.664,4.664,0,0,1-.474-6.094,3.625,3.625,0,0,1,.474-.566l3.359-3.36a4.709,4.709,0,1,1,6.659,6.66Zm-7.779.06a.749.749,0,0,0,0,1.06,3.172,3.172,0,0,1,.749,3.353,3.068,3.068,0,0,1-.749,1.187L9.23,19.31a3.286,3.286,0,0,1-4.538,0,3.214,3.214,0,0,1,0-4.539l1.84-1.841a.75.75,0,1,0-1.061-1.06L3.632,13.71a4.709,4.709,0,1,0,6.659,6.66l3.359-3.36a4.546,4.546,0,0,0,1.105-1.756,4.712,4.712,0,0,0-1.105-4.9A.75.75,0,0,0,12.589,10.35Z"></path></svg></a>输入字段</h2>
+<p>以下字段在每个策略表达式中均可用。</p>
+<div class="ptcom-design__tableContainer__9mtcec" data-pagefind-weight="0.5"><table><thead><tr><th>字段</th><th>类型</th><th>描述</th></tr></thead><tbody><tr><td><code>type</code></td><td>string</td><td>变更类型，例如 <code>CREATE_ENTITY</code> or <code>UPDATE_ENTITY</code>。请参阅 <a href="/docs/apollo/cel-policies/input-types/">变更类型 API 参考</a>.</td></tr><tr><td><code>author</code></td><td>object</td><td>打开变更请求的用户。具有 <code>username</code> （字符串）和 <code>teams</code> （字符串集合）字段。</td></tr><tr><td><code>onBehalfOf</code></td><td>object</td><td>当服务账户代表其他用户打开变更请求时存在。在这种情况下， <code>author</code> 包含服务账户，而 <code>onBehalfOf</code> 包含实际的请求者。结构与 <code>author</code>相同。否则不存在。</td></tr><tr><td><code>editors</code></td><td>set</td><td>变更请求打开后对其进行编辑的用户的用户名。每个条目都是一个字符串。</td></tr><tr><td><code>metadata</code></td><td>map</td><td>内部变更请求元数据。将其直接传递给谓词函数，例如 <code>is_trusted_module_request</code> and <code>is_trusted_import_request</code>.</td></tr><tr><td><code>request</code></td><td>object</td><td>特定于类型的请求数据。可用字段取决于变更类型。请参阅 <a href="/docs/apollo/cel-policies/input-types/">变更类型 API 参考</a>.</td></tr><tr><td><code>diff</code></td><td>map</td><td>已更改字段的稀疏映射。仅包含已更改的字段；已删除的字段值为 <code>"&lt;&lt;unset&gt;&gt;"</code>.</td></tr><tr><td><code>referencedResources</code></td><td>map</td><td>与变更关联的资源，以资源名称为键。可用的键取决于变更类型。请参阅 <a href="/docs/apollo/cel-policies/input-types/">变更类型 API 参考</a>.</td></tr><tr><td><code>createdAt</code></td><td>timestamp</td><td>变更请求被打开的时间。</td></tr><tr><td><code>now</code></td><td>timestamp</td><td>策略评估时的当前时间。</td></tr></tbody></table></div>
+<h2 data-pagefind-weight="6.3" id="user-content-example" level="2" node="[object Object]"><a aria-hidden="true" aria-label="Copy link to section" class="autolink-header" href="#example" tabindex="-1"><svg class="autolink-img" fill="currentColor" height="25" viewbox="0 0 25 25" width="25" xmlns="http://www.w3.org/2000/svg"><path d="M20.368,10.29l-1.839,1.84a.75.75,0,1,1-1.061-1.06l1.84-1.841a3.214,3.214,0,0,0,0-4.539,3.286,3.286,0,0,0-4.538,0L11.411,8.05a2.3,2.3,0,0,0-.3.357,3.188,3.188,0,0,0,.3,4.183.75.75,0,1,1-1.061,1.06,4.664,4.664,0,0,1-.474-6.094,3.625,3.625,0,0,1,.474-.566l3.359-3.36a4.709,4.709,0,1,1,6.659,6.66Zm-7.779.06a.749.749,0,0,0,0,1.06,3.172,3.172,0,0,1,.749,3.353,3.068,3.068,0,0,1-.749,1.187L9.23,19.31a3.286,3.286,0,0,1-4.538,0,3.214,3.214,0,0,1,0-4.539l1.84-1.841a.75.75,0,1,0-1.061-1.06L3.632,13.71a4.709,4.709,0,1,0,6.659,6.66l3.359-3.36a4.546,4.546,0,0,0,1.105-1.756,4.712,4.712,0,0,0-1.105-4.9A.75.75,0,0,0,12.589,10.35Z"></path></svg></a>示例</h2>
+<p>以下表达式会自动批准来自可配置的受信任作者列表的 Entity 配置更新，并要求所有其他作者获得操作员审批。该列表定义为一个名为 <code>trustedAuthors</code> （类型 <code>STRING_LIST</code>）的变量，因此无需修改表达式即可对其进行维护：</p>
+<pre><code>type == "UPDATE_ENTITY" ? (
+  author.username in {{ policyVariable.trustedAuthors }}
+    ? approve("Change authored by a trusted team member.")
+    : require_role(referencedResources.installation.rid, "entity:operator", "Operator approval required.")
+) : no_op()
+</code></pre>
+<p>更多示例，请参阅 <a href="/docs/apollo/cel-policies/examples/">示例</a>.</p></div>
+</article>
+</article>
+</body>
+</html>
