@@ -456,6 +456,10 @@ def _translatable_text_length(node):
 
 def extract_article_content(html, fallback_to_body=None):
     soup = BeautifulSoup(html, "html.parser")
+    # The archive adds its own navigation header outside the article; on the
+    # body fallback it would otherwise be translated as page content.
+    for nav in soup.select("div.archive-page-nav"):
+        nav.decompose()
     use_fallback = ARTICLE_FALLBACK_TO_BODY if fallback_to_body is None else fallback_to_body
     if ARTICLE_FORCE_BODY:
         body = soup.find("body")

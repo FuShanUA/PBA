@@ -664,6 +664,15 @@ def update_docs(workers=3, translate=True, check_all_etags=False):
         if translation_error:
             translation["error"] = translation_error
 
+    if fetch_updates or translation.get("translated"):
+        # Translated pages are written with fresh wrappers, so re-apply the
+        # archive-relative links, source link and section title to both copies.
+        run_command(
+            [sys.executable, os.path.join(ROOT, "tools", "normalize_docs_pages.py")],
+            "Normalizing docs pages",
+        )
+        run_command([sys.executable, os.path.join(ROOT, "gen_docs_json.py")], "Rebuilding docs index")
+
     after = local_pages()
     new_slugs = sorted(set(after) - set(before))
     changed_slugs = [slug for slug in changed_candidates if slug in after]

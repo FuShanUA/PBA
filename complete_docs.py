@@ -225,6 +225,10 @@ def save_page(url, title, content, lang):
         with open(os.path.join(page_dir, "meta.json"), "w", encoding="utf-8") as f:
             json.dump({"slug": slug, "url": url}, f, ensure_ascii=False, indent=2)
             f.write("\n")
+        # Normalize before the caller fingerprints the file, so a later run
+        # compares like with like instead of raw markup against rewritten markup.
+        from tools.normalize_docs_pages import normalize_page
+        normalize_page(slug)
     return slug
 
 

@@ -72,6 +72,12 @@ main{max-width:1200px;margin:0 auto;padding:28px 24px 48px}
 .docs-details{margin-top:14px}
 .docs-details summary{cursor:pointer;font-size:.86em;font-weight:600;color:var(--accent)}
 .docs-scroll{max-height:420px;overflow:auto;margin-top:10px;padding-right:4px}
+.docs-month{margin-top:16px}
+.docs-month>summary{list-style:none;display:flex;align-items:center;gap:8px;padding:8px 0;font-size:.86em;font-weight:600;color:var(--muted)}
+.docs-month>summary::-webkit-details-marker{display:none}
+.docs-month>summary::before{content:"▸";font-size:.9em;transition:transform .15s}
+.docs-month[open]>summary::before{transform:rotate(90deg)}
+.docs-month>summary:hover{color:var(--accent)}
 .empty,.error{padding:64px 20px;text-align:center;color:var(--muted)}
 .error{color:#ef4444}
 footer{text-align:center;padding:20px;color:var(--muted);border-top:1px solid var(--border);font-size:.8em}
@@ -92,20 +98,18 @@ footer{text-align:center;padding:20px;color:var(--muted);border-top:1px solid va
 </header>
 <main>
   <div class="page-summary">
-    <p>2026年7月1日起，按网页发布时间倒序显示；技术文档按最近扫描结果单独显示。</p>
+    <p>2026年7月1日起，按网页发布时间倒序显示；技术文档更新并入对应月份，展开查看。</p>
     <span class="count" id="count">正在加载...</span>
   </div>
-  <section class="docs-panel" id="docsPanel" aria-live="polite"></section>
   <div class="timeline" id="timeline" aria-live="polite"></div>
 </main>
 <footer>blog.palantir.com</footer>
 <script>
 (function(){
   var START_DATE = "2026-07-01";
-  var DOCS_WINDOW_DAYS = 30;
+  var DOCS_WINDOW_DAYS = 90;
   var timeline = document.getElementById("timeline");
   var count = document.getElementById("count");
-  var docsPanel = document.getElementById("docsPanel");
 
   function effectiveDate(article) {
     var source = article.source || "blog";
@@ -165,7 +169,7 @@ footer{text-align:center;padding:20px;color:var(--muted);border-top:1px solid va
     return card;
   }
 
-  function createMonthGroup(monthKey, articleCount) {
+  function createMonthGroup(monthKey, label) {
     var group = document.createElement("section");
     group.className = "month-group";
     var header = document.createElement("div");
@@ -174,7 +178,7 @@ footer{text-align:center;padding:20px;color:var(--muted);border-top:1px solid va
     title.textContent = formatMonth(monthKey);
     var count = document.createElement("span");
     count.className = "month-count";
-    count.textContent = articleCount + " 条";
+    count.textContent = label;
     header.appendChild(title);
     header.appendChild(count);
     var grid = document.createElement("div");
@@ -217,111 +221,84 @@ footer{text-align:center;padding:20px;color:var(--muted);border-top:1px solid va
     return item;
   }
 
-  function createDocsPanel(summary, docsMap) {
-    docsPanel.textContent = "";
-    var header = document.createElement("div");
-    header.className = "docs-header";
-    var title = document.createElement("h2");
-    title.className = "docs-title";
-    title.textContent = "技术文档更新";
-    var meta = document.createElement("div");
-    meta.className = "docs-meta";
-    meta.textContent = "近 " + DOCS_WINDOW_DAYS + " 天 · 扫描时间：" + formatDate((summary.updated_at || "").slice(0, 10));
-    header.appendChild(title);
-    header.appendChild(meta);
-
-    var summaryRow = document.createElement("div");
-    summaryRow.className = "docs-summary";
-    var newChip = document.createElement("span");
-    newChip.className = "docs-chip";
-    newChip.textContent = "新增 " + (summary.new || 0) + " 篇";
-    var changedChip = document.createElement("span");
-    changedChip.className = "docs-chip changed";
-    changedChip.textContent = "变更 " + (summary.changed || 0) + " 篇";
-    var announcements = summary.announcement_updates || [];
-    var announcementChip = document.createElement("span");
-    announcementChip.className = "docs-chip announcements";
-    announcementChip.textContent = "公告 " + announcements.length + " 条";
-    summaryRow.appendChild(newChip);
-    summaryRow.appendChild(changedChip);
-    summaryRow.appendChild(announcementChip);
-
-    if (announcements.length) {
-      var announcementTitle = document.createElement("h3");
-      announcementTitle.textContent = "文档公告";
-      announcementTitle.style.fontSize = ".92em";
-      announcementTitle.style.marginTop = "16px";
-      var announcementList = document.createElement("div");
-      announcementList.className = "docs-list";
-      announcements.forEach(function(entry) {
-        announcementList.appendChild(createAnnouncementItem(entry));
-      });
-      docsPanel.appendChild(announcementTitle);
-      docsPanel.appendChild(announcementList);
-    }
-
-    var newTitle = document.createElement("h3");
-    newTitle.textContent = "新增文档";
-    newTitle.style.fontSize = ".92em";
-    newTitle.style.marginTop = "16px";
-    var newList = document.createElement("div");
-    newList.className = "docs-list";
-    (summary.new_slugs || []).forEach(function(slug) {
-      newList.appendChild(createDocsItem(docsMap[slug] || { s: slug }, "新增"));
-    });
-
+  function createDocsMonthBlock(bucket, docsMap) {
+    var total = bucket.added.length + bucket.changed.length + bucket.announcements.length;
+    if (!total) return null;
     var details = document.createElement("details");
-    details.className = "docs-details";
-    var detailsSummary = document.createElement("summary");
-    detailsSummary.textContent = "查看 " + (summary.changed || 0) + " 篇变更文档";
+    details.className = "docs-details docs-month";
+    var summary = document.createElement("summary");
+    var parts = [];
+    if (bucket.added.length) parts.push("新增 " + bucket.added.length + " 页");
+    if (bucket.changed.length) parts.push("变更 " + bucket.changed.length + " 页");
+    if (bucket.announcements.length) parts.push("公告 " + bucket.announcements.length + " 条");
+    summary.textContent = "技术文档 · " + parts.join(" · ");
+    details.appendChild(summary);
     var scroll = document.createElement("div");
     scroll.className = "docs-scroll";
-    var changedList = document.createElement("div");
-    changedList.className = "docs-list";
-    (summary.changed_slugs || []).forEach(function(slug) {
-      changedList.appendChild(createDocsItem(docsMap[slug] || { s: slug }, "变更"));
+    var list = document.createElement("div");
+    list.className = "docs-list";
+    bucket.announcements.forEach(function(entry) {
+      list.appendChild(createAnnouncementItem(entry));
     });
-    scroll.appendChild(changedList);
-    details.appendChild(detailsSummary);
+    bucket.added.forEach(function(slug) {
+      list.appendChild(createDocsItem(docsMap[slug] || { s: slug }, "新增"));
+    });
+    bucket.changed.forEach(function(slug) {
+      list.appendChild(createDocsItem(docsMap[slug] || { s: slug }, "变更"));
+    });
+    scroll.appendChild(list);
     details.appendChild(scroll);
-
-    docsPanel.appendChild(header);
-    docsPanel.appendChild(summaryRow);
-    if ((summary.new_slugs || []).length) {
-      docsPanel.appendChild(newTitle);
-      docsPanel.appendChild(newList);
-    }
-    if ((summary.changed_slugs || []).length) docsPanel.appendChild(details);
+    return details;
   }
 
   // The per-run summary only describes the latest scan, so a quiet day would
-  // hide everything the previous day reported. Fold the retained runs into one
-  // window instead, counting a page as new if any run in the window added it.
-  function aggregateDocsUpdates(history, summary) {
+  // hide everything the previous day reported. Bucket the retained runs by the
+  // month they landed in, so docs sit alongside the articles of that month.
+  function docsByMonth(history, summary) {
     var cutoff = new Date(Date.now() - DOCS_WINDOW_DAYS * 86400000).toISOString();
     var runs = ((history && history.runs) || []).filter(function(run) {
       return (run.updated_at || "") >= cutoff;
     });
     if (!runs.length && summary && summary.has_updates) runs = [summary];
-    var added = {}, changed = {}, announcements = {};
+    var months = {}, seen = {}, announcements = {};
+    function bucket(key) {
+      if (!months[key]) months[key] = { added: [], changed: [], announcements: [] };
+      return months[key];
+    }
     runs.forEach(function(run) {
-      (run.new_slugs || []).forEach(function(slug) { added[slug] = true; });
-      (run.changed_slugs || []).forEach(function(slug) { changed[slug] = true; });
-      (run.announcement_updates || []).forEach(function(entry) {
-        announcements[(entry.title || "") + "|" + (entry.date || "")] = entry;
+      var key = (run.updated_at || "").slice(0, 7);
+      if (!key) return;
+      (run.new_slugs || []).forEach(function(slug) {
+        if (seen[slug]) return;
+        seen[slug] = true;
+        bucket(key).added.push(slug);
+      });
+      (run.changed_slugs || []).forEach(function(slug) {
+        if (seen[slug]) return;
+        seen[slug] = true;
+        bucket(key).changed.push(slug);
       });
     });
-    Object.keys(added).forEach(function(slug) { delete changed[slug]; });
-    return {
-      updated_at: (summary && summary.updated_at) || (history && history.updated_at) || "",
-      new: Object.keys(added).length,
-      changed: Object.keys(changed).length,
-      new_slugs: Object.keys(added).sort(),
-      changed_slugs: Object.keys(changed).sort(),
-      announcement_updates: Object.keys(announcements).map(function(key) {
-        return announcements[key];
-      }).sort(function(a, b) { return (b.date || "").localeCompare(a.date || ""); })
-    };
+    runs.forEach(function(run) {
+      (run.announcement_updates || []).forEach(function(entry) {
+        var key = (entry.date || "").slice(0, 7);
+        var id = (entry.title || "") + "|" + (entry.date || "");
+        if (!key || announcements[id]) return;
+        announcements[id] = true;
+        bucket(key).announcements.push(entry);
+      });
+    });
+    var totals = { added: 0, changed: 0, announcements: 0 };
+    Object.keys(months).forEach(function(key) {
+      var b = months[key];
+      b.added.sort();
+      b.changed.sort();
+      b.announcements.sort(function(a, c) { return (c.date || "").localeCompare(a.date || ""); });
+      totals.added += b.added.length;
+      totals.changed += b.changed.length;
+      totals.announcements += b.announcements.length;
+    });
+    return { months: months, totals: totals };
   }
 
   Promise.all([
@@ -339,7 +316,7 @@ footer{text-align:center;padding:20px;color:var(--muted);border-top:1px solid va
   ])
     .then(function(values) {
       var index = values[0];
-      var docsSummary = aggregateDocsUpdates(values[2], values[1]);
+      var docs = docsByMonth(values[2], values[1]);
       var articles = (index.articles || [])
         .filter(function(article) { return effectiveDate(article) >= START_DATE; })
         .sort(function(a, b) {
@@ -349,31 +326,38 @@ footer{text-align:center;padding:20px;color:var(--muted);border-top:1px solid va
       (index.articles || []).forEach(function(article) {
         if (article.source === "docs") docsMap[article.s] = article;
       });
-      createDocsPanel(docsSummary || {}, docsMap);
-      var docsTotal = (docsSummary.new || 0) + (docsSummary.changed || 0);
-      var announcementTotal = (docsSummary.announcement_updates || []).length;
-      count.textContent = "共 " + articles.length + " 篇文章，" + docsTotal + " 页文档更新，" + announcementTotal + " 条文档公告";
-      if (!articles.length) {
-        timeline.className = "empty";
-        timeline.textContent = "暂无更新";
-        return;
-      }
+      var docsTotal = docs.totals.added + docs.totals.changed;
+      count.textContent = "共 " + articles.length + " 篇文章，" + docsTotal + " 页文档更新，" + docs.totals.announcements + " 条文档公告";
       var monthCounts = {};
       articles.forEach(function(article) {
         var monthKey = effectiveDate(article).slice(0, 7);
         monthCounts[monthKey] = (monthCounts[monthKey] || 0) + 1;
       });
-      var currentMonth = "";
-      var currentGrid = null;
-      articles.forEach(function(article) {
-        var monthKey = effectiveDate(article).slice(0, 7);
-        if (monthKey !== currentMonth) {
-          currentMonth = monthKey;
-          var group = createMonthGroup(monthKey, monthCounts[monthKey]);
-          currentGrid = group.grid;
-          timeline.appendChild(group.group);
-        }
-        currentGrid.appendChild(createCard(article));
+      var monthKeys = {};
+      Object.keys(monthCounts).forEach(function(key) { monthKeys[key] = true; });
+      Object.keys(docs.months).forEach(function(key) { monthKeys[key] = true; });
+      var ordered = Object.keys(monthKeys).sort().reverse();
+      if (!ordered.length) {
+        timeline.className = "empty";
+        timeline.textContent = "暂无更新";
+        return;
+      }
+      ordered.forEach(function(monthKey) {
+        var bucket = docs.months[monthKey] || { added: [], changed: [], announcements: [] };
+        var docsCount = bucket.added.length + bucket.changed.length + bucket.announcements.length;
+        var pieces = [];
+        if (monthCounts[monthKey]) pieces.push(monthCounts[monthKey] + " 篇");
+        if (docsCount) pieces.push("文档 " + docsCount);
+        var label = pieces.join(" · ");
+        var group = createMonthGroup(monthKey, label);
+        timeline.appendChild(group.group);
+        articles.forEach(function(article) {
+          if (effectiveDate(article).slice(0, 7) === monthKey) {
+            group.grid.appendChild(createCard(article));
+          }
+        });
+        var block = createDocsMonthBlock(bucket, docsMap);
+        if (block) group.group.appendChild(block);
       });
     })
     .catch(function(error) {
