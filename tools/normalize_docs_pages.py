@@ -93,6 +93,9 @@ def build_header(slug, lang, source_url, section, has_sibling):
 def normalize_html(html, slug, lang, source_url, archived, titles):
     soup = BeautifulSoup(html, "html.parser")
 
+    for stale in soup.select(f"div.{HEADER_CLASS}"):
+        stale.decompose()
+
     for img in soup.find_all("img", src=True):
         if img["src"].startswith("/docs/"):
             img["src"] = UPSTREAM + img["src"]
@@ -100,21 +103,24 @@ def normalize_html(html, slug, lang, source_url, archived, titles):
     sibling_name = "page_zh.html" if lang == "zh" else "page.html"
     for a in soup.find_all("a", href=True):
         href = a["href"]
-        if not href.startswith("/docs/"):
+        if href.startswith("/docs/"):
+            path, _, fragment = href.partition("#")
+            target = slug_for_path(path)
+            if target in archived:
+                rewritten = f"../{target}/{sibling_name}"
+            else:
+                rewritten = UPSTREAM + path
+            a["href"] = rewritten + (f"#{fragment}" if fragment else "")
             continue
-        path, _, fragment = href.partition("#")
-        target = slug_for_path(path)
-        if target in archived:
-            rewritten = f"../{target}/{sibling_name}"
-        else:
-            rewritten = UPSTREAM + path
-        a["href"] = rewritten + (f"#{fragment}" if fragment else "")
+        # A translated page is derived from the English HTML, so it inherits
+        # English sibling links. Point them at this page's own language.
+        relative = re.match(r"^\.\./([^/]+)/page(?:_zh)?\.html(#.*)?$", href)
+        if relative and relative.group(1) in archived:
+            a["href"] = f"../{relative.group(1)}/{sibling_name}{relative.group(2) or ''}"
 
     section = section_label(source_url, slug, lang, titles)
     has_sibling = os.path.isfile(os.path.join(CONTENT_DIR, slug,
                                               "page.html" if lang == "zh" else "page_zh.html"))
-    for stale in soup.select(f"div.{HEADER_CLASS}"):
-        stale.decompose()
     header = BeautifulSoup(build_header(slug, lang, source_url, section, has_sibling), "html.parser")
     body = soup.find("body")
     if body is None:
