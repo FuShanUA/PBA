@@ -31,13 +31,22 @@ def slug_for_path(path):
 
 
 def load_titles():
-    """Section labels come from the index the site already builds."""
+    """Section labels come from the index the site already builds.
+
+    Listings carry a section-qualified title; t0/tt0 hold the bare heading, so
+    a label never inherits another page's qualifier.
+    """
     if not os.path.isfile(DOCS_JSON):
         return {}
     with open(DOCS_JSON, encoding="utf-8") as f:
         articles = json.load(f).get("articles", [])
-    return {a["s"]: {"en": a.get("t") or "", "zh": a.get("tt") or a.get("t") or ""}
-            for a in articles if a.get("s")}
+    return {
+        a["s"]: {
+            "en": a.get("t0") or a.get("t") or "",
+            "zh": a.get("tt0") or a.get("tt") or a.get("t0") or a.get("t") or "",
+        }
+        for a in articles if a.get("s")
+    }
 
 
 def humanize(segment):

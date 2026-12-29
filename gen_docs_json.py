@@ -45,6 +45,108 @@ def usable_zh_title(en_title, zh_title):
     return len(body) <= max(3 * len(en_title or ""), len(en_title or "") + 20)
 
 
+PRODUCT_NAMES = {"foundry": "Foundry", "apollo": "Apollo", "gotham": "Gotham"}
+
+
+def humanize(segment):
+    if re.fullmatch(r"[\d\-_.]+", segment):
+        return segment
+    return " ".join(word.capitalize()
+                    for word in segment.replace("_", "-").split("-") if word)
+
+
+def path_segments(article):
+    path = article.get("u", "").replace("https://www.palantir.com", "")
+    return [part for part in path.replace("/docs/", "").strip("/").split("/") if part]
+
+
+def section_qualifier(article, raw_titles, counts):
+    """The section name that tells this page apart from same-heading siblings.
+
+    Upstream headings are often just "Overview" or "Announcements", so nearly
+    half the archive shares a title and listings cannot be told apart. Prefer
+    the nearest ancestor whose own heading is unique; an ancestor called
+    "Overview" too would only move the ambiguity up a level. With no such
+    ancestor, the page's path carries the distinction.
+    """
+    heading = raw_titles.get(article["s"], "")
+    segments = path_segments(article)
+    candidates = []
+    for depth in range(len(segments) - 1, 0, -1):
+        label = raw_titles.get("-".join(segments[:depth]), "")
+        if (label and counts.get(label, 0) == 1
+                and label.casefold() != heading.casefold()):
+            candidates.append(label)
+    if candidates:
+        # Deepest first, but a hundred-character API breadcrumb is no help in a
+        # list; take the nearest ancestor that stays readable.
+        short = [label for label in candidates if len(label) <= 45]
+        return (short or candidates)[0]
+    return path_label(article, 1)
+
+
+def path_label(article, width):
+    """Readable form of the last `width` path segments.
+
+    A width covering the whole path keeps the raw spelling: upstream really
+    serves both example-workflows and example_workflows, and prettifying would
+    merge them again.
+    """
+    segments = path_segments(article)
+    if not segments:
+        return article["s"]
+    if width >= len(segments):
+        return " / ".join(segments)
+    return " / ".join(humanize(part) for part in segments[-width:])
+
+
+def same_words(left, right):
+    """True when a qualifier would only restate the heading."""
+    def key(text):
+        return re.sub(r"[^0-9a-z\u4e00-\u9fff]+", "", (text or "").lower())
+    return key(left) == key(right)
+
+
+def disambiguate_titles(articles):
+    """Qualify headings that more than one page shares.
+
+    The raw heading stays in t0/tt0 so section lookup keeps using unqualified
+    names and never compounds a qualifier into its own label.
+    """
+    for key, raw_key in (("t", "t0"), ("tt", "tt0")):
+        raw_titles = {a["s"]: (a.get(key) or "").strip() for a in articles}
+        counts = {}
+        for title in raw_titles.values():
+            counts[title] = counts.get(title, 0) + 1
+        for article in articles:
+            title = raw_titles[article["s"]]
+            if counts.get(title, 0) < 2:
+                continue
+            label = section_qualifier(article, raw_titles, counts)
+            if label and not same_words(label, title):
+                article[raw_key] = title
+                article[key] = f"{label} · {title}"
+        # Widen the path one segment at a time and replace the qualifier rather
+        # than appending, so titles stay short and never stack section names.
+        depth = max((len(path_segments(a)) for a in articles), default=1)
+        for width in range(1, depth + 1):
+            groups = {}
+            for article in articles:
+                groups.setdefault(article.get(key), []).append(article)
+            if all(len(group) < 2 for group in groups.values()):
+                break
+            for group in groups.values():
+                if len(group) < 2:
+                    continue
+                for article in group:
+                    heading = article.get(raw_key) or raw_titles[article["s"]]
+                    label = path_label(article, width)
+                    if same_words(label, heading):
+                        continue
+                    article[raw_key] = heading
+                    article[key] = f"{label} · {heading}"
+
+
 def main():
     articles = []
     for slug in sorted(os.listdir(CONTENT_DIR)):
@@ -97,6 +199,8 @@ def main():
             "hp": f"content/docs/{slug}/page.html",
         }
         articles.append(article)
+
+    disambiguate_titles(articles)
 
     bc_counts = {}
     sc_counts = {}
