@@ -66,6 +66,29 @@ def slug_for(url):
     return path.removeprefix("/docs/").rstrip("/").replace("/", "-")
 
 
+def text_length(html):
+    return len(re.sub(r"\s+", " ", BeautifulSoup(html, "lxml").get_text(" ")).strip())
+
+
+def archived_text_length(slug):
+    """Longest text held for a page, counting an in-progress update stash.
+
+    update_docs moves page.html to page.html.prev before a re-fetch, so the
+    live file alone would read as empty and defeat the regression check.
+    """
+    best = 0
+    for name in ("page.html", "page.html.prev"):
+        path = os.path.join(CONTENT_DIR, slug, name)
+        if not os.path.isfile(path):
+            continue
+        try:
+            with open(path, encoding="utf-8") as f:
+                best = max(best, text_length(f.read()))
+        except Exception:
+            continue
+    return best
+
+
 def build_reader_html(title, content_html, lang="en"):
     lang_attr = "zh-CN" if lang == "zh" else "en"
     return f'''<!DOCTYPE html>
@@ -211,6 +234,15 @@ def scrape_url(url):
         title, content = fetch_page(url)
         if not content:
             result["status"] = "no-content"
+            return result
+        slug = slug_for(url)
+        # A page can return as a title-only stub when Palantir moves the body
+        # into a container the selector no longer matches. Keep the richer
+        # archived copy rather than overwriting it with the stub.
+        previous = archived_text_length(slug)
+        current = text_length(content)
+        if previous and current < previous * 0.6:
+            result["status"] = f"regression: {current} of {previous} chars"
             return result
         result["slug"] = save_page(url, title, content, "en")
         result["status"] = "ok"

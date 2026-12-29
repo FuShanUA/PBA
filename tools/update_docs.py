@@ -2,6 +2,7 @@
 """Incremental updater for the English Palantir documentation archive."""
 
 import argparse
+import fcntl
 import hashlib
 import json
 import os
@@ -9,6 +10,7 @@ import re
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 from urllib.parse import urlparse
@@ -24,6 +26,7 @@ MANIFEST_PATH = os.path.join(ROOT, "data", "docs_manifest.json")
 SUMMARY_PATH = os.path.join(ROOT, "data", "docs_update_summary.json")
 ANNOUNCEMENTS_STATE_PATH = os.path.join(ROOT, "data", "docs_announcements.json")
 COMPLETION_PATH = os.path.join(ROOT, "data", "docs_completion.json")
+LOCK_PATH = os.path.join(ROOT, "data", ".docs_update.lock")
 CONTENT_DIR = os.path.join(ROOT, "content", "docs")
 ANNOUNCEMENTS_SLUG = "foundry-announcements"
 ANNOUNCEMENTS_URL = "https://www.palantir.com/docs/foundry/announcements/"
@@ -43,18 +46,61 @@ def log(message):
     print(f"[{datetime.now().strftime('%H:%M:%S')}] {message}", flush=True)
 
 
-def fetch_sitemap():
-    url = "https://www.palantir.com/docs/sitemap.xml"
-    request = urllib.request.Request(
-        url,
-        headers={"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)"},
+def sitemap_shard_url(index):
+    if index == 0:
+        return "https://www.palantir.com/docs/sitemap.xml"
+    return f"https://www.palantir.com/docs/sitemap-{index}.xml"
+
+
+def fetch_sitemap(max_shards=20, write=True):
+    """Merge every docs sitemap shard into one urlset.
+
+    Each shard holds at most 5000 <loc> entries and the overflow lives in
+    sitemap-1.xml, sitemap-2.xml, and so on. Reading only sitemap.xml kept
+    roughly a third of the docs out of the updater's candidate set.
+    """
+    blocks = []
+    seen = set()
+    shards = 0
+    for index in range(max_shards):
+        request = urllib.request.Request(
+            sitemap_shard_url(index),
+            headers={"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)"},
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=60) as response:
+                xml = response.read().decode("utf-8")
+        except urllib.error.URLError:
+            if index == 0:
+                raise
+            break
+        added = 0
+        for block in re.findall(r"<url>.*?</url>", xml, re.DOTALL):
+            loc = re.search(r"<loc>([^<]+)</loc>", block)
+            if not loc or loc.group(1) in seen:
+                continue
+            seen.add(loc.group(1))
+            blocks.append(block)
+            added += 1
+        # A missing shard redirects to a page with no <url> entries, and a
+        # repeated shard adds nothing new. Either ends the sequence.
+        if not added:
+            break
+        shards += 1
+    if not blocks:
+        raise RuntimeError("docs sitemap returned no URL entries")
+    merged = (
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        + "\n".join(blocks)
+        + "\n</urlset>\n"
     )
-    with urllib.request.urlopen(request, timeout=60) as response:
-        xml = response.read().decode("utf-8")
-    os.makedirs(os.path.dirname(SITEMAP_PATH), exist_ok=True)
-    with open(SITEMAP_PATH, "w", encoding="utf-8") as f:
-        f.write(xml)
-    return xml
+    log(f"Docs sitemap: {shards} shard(s), {len(blocks)} URL entries")
+    if write:
+        os.makedirs(os.path.dirname(SITEMAP_PATH), exist_ok=True)
+        with open(SITEMAP_PATH, "w", encoding="utf-8") as f:
+            f.write(merged)
+    return merged
 
 
 def parse_sitemap(xml):
@@ -82,6 +128,15 @@ def parse_sitemap(xml):
             "lastmod": lastmod.group(1) if lastmod else "",
         }
     return entries
+
+
+def lastmod_day(value):
+    """Date part of a sitemap timestamp.
+
+    The shards stamp the same release milliseconds apart, so comparing whole
+    timestamps turns one release into thousands of false change candidates.
+    """
+    return (value or "")[:10]
 
 
 def local_pages():
@@ -481,7 +536,7 @@ def update_docs(workers=3, translate=True, check_all_etags=False):
         entry = manifest["entries"].get(slug, {})
         same_unavailable = (
             entry.get("status") == "unavailable"
-            and entry.get("lastmod") == info.get("lastmod", "")
+            and lastmod_day(entry.get("lastmod")) == lastmod_day(info.get("lastmod"))
         )
         if not same_unavailable:
             new_candidates.append(slug)
@@ -492,7 +547,8 @@ def update_docs(workers=3, translate=True, check_all_etags=False):
                 continue
             old_lastmod = manifest["entries"].get(slug, {}).get("lastmod", "")
             new_lastmod = sitemap_entries[slug].get("lastmod", "")
-            if new_lastmod and old_lastmod and new_lastmod != old_lastmod:
+            if (new_lastmod and old_lastmod
+                    and lastmod_day(new_lastmod) != lastmod_day(old_lastmod)):
                 lastmod_changed_candidates.append(slug)
 
     if check_all_etags:
@@ -630,6 +686,66 @@ def update_docs(workers=3, translate=True, check_all_etags=False):
     return summary
 
 
+def seed_etags(workers=16):
+    """Record ETag baselines for archived pages that have none.
+
+    select_changed_pages only reports a difference against an existing ETag,
+    so a page that just came under sitemap coverage would sit out its first
+    release. This records the baseline without stashing or re-fetching anything.
+    """
+    manifest = load_manifest()
+    entries = manifest.setdefault("entries", {})
+    pages = local_pages()
+    targets = sorted(slug for slug in pages if not entries.get(slug, {}).get("etag"))
+    log(f"Seeding ETag baselines for {len(targets)} page(s)")
+    if not targets:
+        return {"seeded": 0, "no_etag": 0, "errors": 0}
+
+    session = requests.Session()
+    session.headers.update({"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)"})
+    seeded = 0
+    no_etag = []
+    errors = []
+
+    def head(slug):
+        url = pages[slug]
+        response = session.head(url, allow_redirects=True, timeout=25)
+        return slug, response, url
+
+    with ThreadPoolExecutor(max_workers=max(1, workers)) as executor:
+        futures = {executor.submit(head, slug): slug for slug in targets}
+        for future in as_completed(futures):
+            slug = futures[future]
+            try:
+                checked_slug, response, url = future.result()
+                path = urlparse(url).path.rstrip("/")
+                # A retired page redirects to /docs/404; its ETag describes the
+                # error page and would become a misleading baseline. The site
+                # also drops the trailing slash, so compare normalized paths.
+                if (response.status_code != 200
+                        or urlparse(response.url).path.rstrip("/") != path):
+                    no_etag.append(checked_slug)
+                    continue
+                etag = response.headers.get("ETag")
+                if not etag:
+                    no_etag.append(checked_slug)
+                    continue
+                entry = entries.setdefault(checked_slug, {})
+                entry["etag"] = etag
+                entry.setdefault("url", url)
+                seeded += 1
+            except Exception as exc:
+                errors.append((slug, str(exc)[:80]))
+
+    with open(MANIFEST_PATH, "w", encoding="utf-8") as f:
+        json.dump(manifest, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+    log(f"ETag baselines: seeded={seeded} unavailable={len(no_etag)} errors={len(errors)}")
+    for slug, error in errors[:10]:
+        log(f"  {slug}: {error}")
+    return {"seeded": seeded, "no_etag": len(no_etag), "errors": len(errors)}
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--workers", type=int, default=3)
@@ -638,13 +754,28 @@ def main():
                         help="ETag-check every local page, not only those whose "
                              "sitemap lastmod moved; catches content drift the "
                              "sitemap does not report")
+    parser.add_argument("--seed-etags", action="store_true",
+                        help="record ETag baselines for archived pages that have "
+                             "none, without fetching or re-translating anything")
     args = parser.parse_args()
-    summary = update_docs(args.workers, translate=not args.no_translate,
-                          check_all_etags=args.check_all_etags)
-    log(
-        f"Docs update complete: new={summary['new']} changed={summary['changed']} "
-        f"translation={summary['translation']['status']}"
-    )
+    os.makedirs(os.path.dirname(LOCK_PATH), exist_ok=True)
+    # The scheduled run and a manual backfill both stash and rewrite the same
+    # page directories, so only one of them may hold the archive at a time.
+    with open(LOCK_PATH, "w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            log("Another docs update is already running; skipping this run.")
+            return
+        if args.seed_etags:
+            seed_etags(workers=max(1, min(args.workers * 4, 16)))
+            return
+        summary = update_docs(args.workers, translate=not args.no_translate,
+                              check_all_etags=args.check_all_etags)
+        log(
+            f"Docs update complete: new={summary['new']} changed={summary['changed']} "
+            f"translation={summary['translation']['status']}"
+        )
 
 
 if __name__ == "__main__":

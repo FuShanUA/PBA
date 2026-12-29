@@ -7,6 +7,9 @@ from playwright.sync_api import sync_playwright
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CONTENT_DIR = os.path.join(ROOT, "content", "docs")
 CONTENT_SELECTOR = 'div[class*="ptcom-design__markdownDoc__"]'
+sys.path.insert(0, ROOT)
+from complete_docs import archived_text_length, text_length
+
 
 def build_reader_html(title, content_html, lang="en"):
     lang_attr = "zh-CN" if lang == "zh" else "en"
@@ -78,9 +81,12 @@ def main():
                         except Exception:
                             page.wait_for_timeout(3000)
                         
+                        # API reference pages split the body across many
+                        # markdownDoc containers; the first one holds only the
+                        # title, so collect all of them.
                         content_html = page.evaluate(f"""() => {{
-                            const el = document.querySelector('{CONTENT_SELECTOR}');
-                            return el ? el.innerHTML : '';
+                            const els = [...document.querySelectorAll('{CONTENT_SELECTOR}')];
+                            return els.map(el => el.innerHTML).join('\\n');
                         }}""")
                         if not content_html or len(content_html) < 50:
                             err += 1
@@ -89,6 +95,12 @@ def main():
                             const el = document.querySelector('{CONTENT_SELECTOR} h1');
                             return el ? el.textContent.trim() : document.title;
                         }}""")
+                        previous = archived_text_length(slug)
+                        current = text_length(content_html)
+                        if previous and current < previous * 0.6:
+                            print(f"  regression {current}/{previous} {slug}", flush=True)
+                            err += 1
+                            continue
                         with open(os.path.join(page_dir, "page.html"), "w", encoding="utf-8") as f:
                             f.write(build_reader_html(title, content_html, "en"))
                         with open(os.path.join(page_dir, "meta.json"), "w", encoding="utf-8") as f:

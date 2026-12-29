@@ -19,7 +19,8 @@ sys.path.insert(0, ROOT)
 
 from scrapers.translate_parallel import translate_file
 from scrapers.website_taxonomy import should_exclude
-from tools.update_docs import EXCLUDED_PATHS as DOCS_EXCLUDED_PATHS
+from tools.update_docs import fetch_sitemap as fetch_docs_sitemap
+from tools.update_docs import parse_sitemap as parse_docs_sitemap
 
 # Paths written by the scrapers, translators and build.py. The push step stages
 # only these so untracked user work is never swept into an automated commit.
@@ -234,34 +235,19 @@ def scan_docs(dry_run=False):
         with open(manifest_path) as f:
             existing_slugs |= set(json.load(f).get('entries', {}))
 
-    # Fetch sitemap
-    sitemap_url = 'https://www.palantir.com/docs/sitemap.xml'
+    # Read every sitemap shard through the updater's own parser so a dry run
+    # and the real run agree on what counts as new.
     try:
-        req = urllib.request.Request(sitemap_url, headers={
-            'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36'
-        })
-        with urllib.request.urlopen(req, timeout=60) as resp:
-            sitemap = resp.read().decode('utf-8')
+        entries = parse_docs_sitemap(fetch_docs_sitemap(write=False))
     except Exception as e:
         log(f'  Failed to fetch docs sitemap: {e}')
         return []
 
-    # Parse zh URLs and convert to English
-    urls = re.findall(r'<loc>(https?://[^<]+)</loc>', sitemap)
-    new_pages = []
-    for u in urls:
-        u = u.replace('https://palantir.com', 'https://www.palantir.com')
-        path = urlparse(u).path
-        if '/docs/zh/' not in path:
-            continue
-        en_path = path.replace('/docs/zh/', '/docs/')
-        if en_path in DOCS_EXCLUDED_PATHS:
-            continue
-        en_url = f'https://www.palantir.com{en_path}'
-        slug = en_path.strip('/').replace('docs/', '').replace('/', '-')
-        if not slug or slug == 'docs' or slug in existing_slugs:
-            continue
-        new_pages.append((slug, en_url))
+    new_pages = [
+        (slug, info['url'])
+        for slug, info in sorted(entries.items())
+        if slug not in existing_slugs
+    ]
 
     if not new_pages:
         log('  No new docs pages found.')
