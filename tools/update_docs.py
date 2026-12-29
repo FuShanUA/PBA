@@ -12,7 +12,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from urllib.parse import urlparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
@@ -24,6 +24,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SITEMAP_PATH = os.path.join(ROOT, "data", "docs_sitemap.xml")
 MANIFEST_PATH = os.path.join(ROOT, "data", "docs_manifest.json")
 SUMMARY_PATH = os.path.join(ROOT, "data", "docs_update_summary.json")
+HISTORY_PATH = os.path.join(ROOT, "data", "docs_update_history.json")
+HISTORY_RETENTION_DAYS = 90
 ANNOUNCEMENTS_STATE_PATH = os.path.join(ROOT, "data", "docs_announcements.json")
 COMPLETION_PATH = os.path.join(ROOT, "data", "docs_completion.json")
 LOCK_PATH = os.path.join(ROOT, "data", ".docs_update.lock")
@@ -683,7 +685,42 @@ def update_docs(workers=3, translate=True, check_all_etags=False):
     with open(SUMMARY_PATH, "w", encoding="utf-8") as f:
         json.dump(summary, f, ensure_ascii=False, indent=2)
         f.write("\n")
+    record_update_history(summary)
     return summary
+
+
+def record_update_history(summary):
+    """Keep a window of update events rather than only the latest scan.
+
+    latest.html renders its docs panel from this file. The per-run summary is
+    rewritten by every scan, so a quiet day used to erase the updates the
+    previous day had just reported.
+    """
+    if not summary.get("has_updates"):
+        return
+    runs = []
+    if os.path.isfile(HISTORY_PATH):
+        try:
+            with open(HISTORY_PATH, encoding="utf-8") as f:
+                runs = json.load(f).get("runs", [])
+        except Exception:
+            runs = []
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=HISTORY_RETENTION_DAYS)).isoformat()
+    runs = [run for run in runs if (run.get("updated_at") or "") >= cutoff]
+    runs.append(
+        {
+            "updated_at": summary["updated_at"],
+            "new": summary["new"],
+            "changed": summary["changed"],
+            "new_slugs": summary["new_slugs"],
+            "changed_slugs": summary["changed_slugs"],
+            "announcement_updates": summary["announcement_updates"],
+        }
+    )
+    runs.sort(key=lambda run: run["updated_at"])
+    with open(HISTORY_PATH, "w", encoding="utf-8") as f:
+        json.dump({"runs": runs, "updated_at": summary["updated_at"]}, f, ensure_ascii=False, indent=2)
+        f.write("\n")
 
 
 def seed_etags(workers=16):

@@ -102,6 +102,7 @@ footer{text-align:center;padding:20px;color:var(--muted);border-top:1px solid va
 <script>
 (function(){
   var START_DATE = "2026-07-01";
+  var DOCS_WINDOW_DAYS = 30;
   var timeline = document.getElementById("timeline");
   var count = document.getElementById("count");
   var docsPanel = document.getElementById("docsPanel");
@@ -225,7 +226,7 @@ footer{text-align:center;padding:20px;color:var(--muted);border-top:1px solid va
     title.textContent = "技术文档更新";
     var meta = document.createElement("div");
     meta.className = "docs-meta";
-    meta.textContent = "扫描时间：" + formatDate((summary.updated_at || "").slice(0, 10));
+    meta.textContent = "近 " + DOCS_WINDOW_DAYS + " 天 · 扫描时间：" + formatDate((summary.updated_at || "").slice(0, 10));
     header.appendChild(title);
     header.appendChild(meta);
 
@@ -293,6 +294,36 @@ footer{text-align:center;padding:20px;color:var(--muted);border-top:1px solid va
     if ((summary.changed_slugs || []).length) docsPanel.appendChild(details);
   }
 
+  // The per-run summary only describes the latest scan, so a quiet day would
+  // hide everything the previous day reported. Fold the retained runs into one
+  // window instead, counting a page as new if any run in the window added it.
+  function aggregateDocsUpdates(history, summary) {
+    var cutoff = new Date(Date.now() - DOCS_WINDOW_DAYS * 86400000).toISOString();
+    var runs = ((history && history.runs) || []).filter(function(run) {
+      return (run.updated_at || "") >= cutoff;
+    });
+    if (!runs.length && summary && summary.has_updates) runs = [summary];
+    var added = {}, changed = {}, announcements = {};
+    runs.forEach(function(run) {
+      (run.new_slugs || []).forEach(function(slug) { added[slug] = true; });
+      (run.changed_slugs || []).forEach(function(slug) { changed[slug] = true; });
+      (run.announcement_updates || []).forEach(function(entry) {
+        announcements[(entry.title || "") + "|" + (entry.date || "")] = entry;
+      });
+    });
+    Object.keys(added).forEach(function(slug) { delete changed[slug]; });
+    return {
+      updated_at: (summary && summary.updated_at) || (history && history.updated_at) || "",
+      new: Object.keys(added).length,
+      changed: Object.keys(changed).length,
+      new_slugs: Object.keys(added).sort(),
+      changed_slugs: Object.keys(changed).sort(),
+      announcement_updates: Object.keys(announcements).map(function(key) {
+        return announcements[key];
+      }).sort(function(a, b) { return (b.date || "").localeCompare(a.date || ""); })
+    };
+  }
+
   Promise.all([
     fetch("data/index.json?_=" + Date.now()).then(function(response) {
       if (!response.ok) throw new Error("HTTP " + response.status);
@@ -301,11 +332,14 @@ footer{text-align:center;padding:20px;color:var(--muted);border-top:1px solid va
     fetch("data/docs_update_summary.json?_=" + Date.now()).then(function(response) {
       if (!response.ok) throw new Error("HTTP " + response.status);
       return response.json();
-    })
+    }),
+    fetch("data/docs_update_history.json?_=" + Date.now()).then(function(response) {
+      return response.ok ? response.json() : null;
+    }).catch(function() { return null; })
   ])
     .then(function(values) {
       var index = values[0];
-      var docsSummary = values[1];
+      var docsSummary = aggregateDocsUpdates(values[2], values[1]);
       var articles = (index.articles || [])
         .filter(function(article) { return effectiveDate(article) >= START_DATE; })
         .sort(function(a, b) {
