@@ -13,6 +13,12 @@ queries working without an external segmenter.
 Usage:
     python3 search_index.py build [--full] [--source docs] [--quiet]
     python3 search_index.py stats
+    python3 search_index.py verify
+
+A build never commits an index that is missing a page the archive still holds:
+rows are removed only when the archive no longer wants them, and the transaction
+is rolled back if any wanted document failed to index. ``verify`` reports the
+same comparison against the live index without rebuilding.
 """
 
 import argparse
@@ -317,6 +323,33 @@ def _index_one(conn, doc):
     )
 
 
+def _refuse_collapse(conn, wanted, full, source_filter=None):
+    """Abort when the source list would wipe out a large part of the index.
+
+    desired_documents() reads data/index.json. If that file is stale, truncated
+    or missing a section, thousands of pages stop being "wanted" and would be
+    deleted as stale. A collapse is almost always a bad input, not a real
+    removal, so it needs an explicit --full rather than a quiet shrink.
+    """
+    if full:
+        return
+    before = dict(conn.execute("SELECT source, COUNT(*) FROM state GROUP BY source"))
+    after = {}
+    for doc in wanted.values():
+        after[doc["source"]] = after.get(doc["source"], 0) + 1
+    for source, count in before.items():
+        # A scoped build only rebuilds its own source; the others are absent
+        # from `wanted` by design and must not look like a collapse.
+        if source_filter and source != source_filter:
+            continue
+        remaining = after.get(source, 0)
+        if count and remaining * 2 < count:
+            raise RuntimeError(
+                "索引输入异常：%s 现有 %d 条，本次只识别出 %d 条，已中止以保留原索引。"
+                "请先重建 data/index.json，确认无误后再用 --full 强制重建。"
+                % (source, count, remaining))
+
+
 def build(source_filter=None, full=False, quiet=False, progress=None):
     """Create or refresh the index. Returns a summary dict.
 
@@ -337,9 +370,8 @@ def build(source_filter=None, full=False, quiet=False, progress=None):
         if not full:
             for slug, lang, path, mtime, size, source in conn.execute(
                     "SELECT slug, lang, path, mtime, size, source FROM state"):
-                # A scoped rebuild deletes every row of that source below, so
-                # its pages must all be re-indexed. Keeping their state here
-                # left unchanged pages deleted and never restored.
+                # A scoped rebuild re-indexes every page of that source, so its
+                # recorded state must not make unchanged pages look current.
                 if source_filter and source == source_filter:
                     continue
                 known[(slug, lang)] = (path, mtime, size)
@@ -348,10 +380,18 @@ def build(source_filter=None, full=False, quiet=False, progress=None):
         for doc in desired_documents(source_filter):
             wanted[(doc["slug"], doc["lang"])] = doc
 
+        _refuse_collapse(conn, wanted, full, source_filter)
+
         if full or source_filter:
             stale = []
         else:
             stale = [key for key in known if key not in wanted]
+        if source_filter:
+            # Only rows the archive no longer wants. Deleting the whole source
+            # and re-adding just the changed pages silently dropped the rest.
+            stale = [(slug, lang) for slug, lang in conn.execute(
+                         "SELECT slug, lang FROM state WHERE source=?", (source_filter,))
+                     if (slug, lang) not in wanted]
         changed = []
         for key, doc in wanted.items():
             previous = known.get(key)
@@ -370,9 +410,6 @@ def build(source_filter=None, full=False, quiet=False, progress=None):
                          (slug, lang))
             conn.execute("DELETE FROM state WHERE slug=? AND lang=?",
                          (slug, lang))
-        if source_filter:
-            conn.execute("DELETE FROM pages WHERE source=?", (source_filter,))
-            conn.execute("DELETE FROM state WHERE source=?", (source_filter,))
         skipped = 0
         streak = 0
         for position, doc in enumerate(changed, 1):
@@ -392,6 +429,17 @@ def build(source_filter=None, full=False, quiet=False, progress=None):
             streak = 0
             if not quiet and position % 500 == 0:
                 progress("已索引 %d/%d 个页面" % (position, len(changed)))
+        # Every document the archive wants must be searchable before this
+        # transaction is allowed to commit. A partial write rolls back instead
+        # of leaving a quietly smaller index behind.
+        present = {(slug, lang) for slug, lang in
+                   conn.execute("SELECT slug, lang FROM pages")}
+        absent = [wanted[key] for key in wanted.keys() - present]
+        if absent:
+            sample = "、".join("%s(%s)" % (doc["rel"], doc["lang"]) for doc in absent[:5])
+            raise RuntimeError(
+                "索引缺少 %d 个应可检索的页面，已回滚以保留原索引；例如 %s"
+                % (len(absent), sample))
         pages = conn.execute("SELECT COUNT(*) FROM pages").fetchone()[0]
         conn.execute(
             "INSERT OR REPLACE INTO meta(key, value) VALUES('built_at', ?)",
@@ -405,6 +453,10 @@ def build(source_filter=None, full=False, quiet=False, progress=None):
     except BaseException:
         # BaseException so an interrupted rebuild also cleans up: the scratch
         # database is dropped and the live index stays as it was.
+        try:
+            conn.rollback()
+        except Exception:
+            pass
         try:
             conn.close()
         except Exception:
@@ -451,6 +503,37 @@ def status():
         info["error"] = str(error)
         info["available"] = False
     return info
+
+
+def verify(limit=20):
+    """Check the live index against the documents that should be searchable.
+
+    Runs independently of a build, so drift left by an older run or an
+    interrupted write is visible without rebuilding anything.
+    """
+    if not available():
+        return {"ok": False, "reason": "索引文件不存在"}
+    wanted = {(doc["slug"], doc["lang"]): doc for doc in desired_documents()}
+    conn = connect(readonly=True)
+    try:
+        present = {(slug, lang) for slug, lang in
+                   conn.execute("SELECT slug, lang FROM pages")}
+        recorded = {(slug, lang) for slug, lang in
+                    conn.execute("SELECT slug, lang FROM state")}
+    finally:
+        conn.close()
+    missing = sorted(wanted.keys() - present)
+    extra = sorted(present - wanted.keys())
+    return {
+        "ok": not missing and present == recorded,
+        "expected": len(wanted),
+        "indexed": len(present),
+        "missing": ["%s (%s)" % (wanted[key]["rel"], key[1]) for key in missing[:limit]],
+        "missing_count": len(missing),
+        "stale": ["%s (%s)" % key for key in extra[:limit]],
+        "stale_count": len(extra),
+        "state_mismatch": len(present ^ recorded),
+    }
 
 
 # --------------------------------------------------------------------------
@@ -678,7 +761,7 @@ def semantic_search(q, lang="zh", source="all", limit=40, offset=0,
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Palantir archive search index")
-    parser.add_argument("command", choices=["build", "stats"])
+    parser.add_argument("command", choices=["build", "stats", "verify"])
     parser.add_argument("--full", action="store_true",
                         help="discard the existing index and rebuild everything")
     parser.add_argument("--source", choices=["blog", "website", "docs", "patent", "contract", "video"])
@@ -688,6 +771,11 @@ def main(argv=None):
     if args.command == "stats":
         print(json.dumps(status(), ensure_ascii=False, indent=2))
         return 0
+
+    if args.command == "verify":
+        result = verify()
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0 if result.get("ok") else 1
 
     def report(message):
         if not args.quiet:
