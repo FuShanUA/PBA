@@ -10,12 +10,15 @@ import argparse
 import json
 import os
 import re
+import sys
 from html import escape
 from urllib.parse import urlparse
 
 from bs4 import BeautifulSoup
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+from tools.page_history import links as history_links
 HEADER_CLASS = "archive-page-nav"
 IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".avif")
 # A snapshot must not run upstream code or call its form/analytics providers.
@@ -51,7 +54,7 @@ def source_urls(source):
     return {a["s"]: a.get("u", "") for a in articles if a.get("s")}
 
 
-def build_header(lang, source_url, sibling, section=""):
+def build_header(lang, source_url, sibling, section="", history=()):
     label = "查看原文" if lang == "zh" else "View original"
     switch = "English" if lang == "zh" else "中文"
     pieces = []
@@ -60,6 +63,9 @@ def build_header(lang, source_url, sibling, section=""):
     links = []
     if sibling:
         links.append(f'<a href="{sibling}">{switch}</a>')
+    for stamp_label, href in history:
+        prefix = "历史 " if lang == "zh" else "Revision "
+        links.append(f'<a href="{href}">{prefix}{stamp_label}</a>')
     if source_url:
         links.append(f'<a href="{escape(source_url)}" target="_blank" rel="noopener noreferrer">{label} ↗</a>')
     if links:
@@ -167,8 +173,10 @@ def normalize(source, only=None, dry_run=False):
                 links += rewrite_blog_links(soup, lang, archived_ids, slug_by_id, names)
             other = names[0] if lang == "zh" else names[1]
             sibling = other if os.path.isfile(os.path.join(page_dir, other)) else ""
+            history = history_links(page_dir, lang, names)
             header = BeautifulSoup(
-                build_header(lang, urls.get(slug, ""), sibling), "html.parser")
+                build_header(lang, urls.get(slug, ""), sibling, history=history),
+                "html.parser")
             body = soup.find("body")
             if body is None:
                 continue

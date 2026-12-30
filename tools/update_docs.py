@@ -307,6 +307,11 @@ def resolve_stashed_pages(stashed):
             identical.add(slug)
             if os.path.isfile(zh_prev) and not os.path.isfile(zh):
                 os.replace(zh_prev, zh)
+        elif os.path.isfile(page_prev):
+            # The body genuinely moved. Keep the superseded revision browsable
+            # instead of discarding it with the stash.
+            from tools.page_history import snapshot
+            snapshot(os.path.dirname(page), {"page.html": page_prev, "page_zh.html": zh_prev})
         if os.path.isfile(page_prev):
             os.remove(page_prev)
         if os.path.isfile(zh_prev):

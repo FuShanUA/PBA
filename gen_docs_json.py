@@ -11,16 +11,20 @@ MANIFEST = os.path.join(ROOT, "data", "docs_manifest.json")
 
 
 def retired_slugs():
-    """Pages the upstream site no longer serves; kept on disk, out of listings."""
+    """Pages the upstream site no longer serves, mapped to when that was seen.
+
+    Kept on disk and readable as archive copies, but out of the current listings.
+    """
     if not os.path.isfile(MANIFEST):
-        return set()
+        return {}
     try:
         with open(MANIFEST, encoding="utf-8") as handle:
             entries = json.load(handle).get("entries", {})
-        return {slug for slug, entry in entries.items()
+        return {slug: (entry.get("last_checked") or "")[:10]
+                for slug, entry in entries.items()
                 if entry.get("status") == "retired"}
     except Exception:
-        return set()
+        return {}
 
 def extract_h1(html):
     m = re.search(r'<h1[^>]*>(.*?)</h1>', html, re.DOTALL)
@@ -226,6 +230,7 @@ def main():
         if article["s"] in retired:
             article["hidden"] = True
             article["retired"] = True
+            article["retired_at"] = retired[article["s"]]
 
     disambiguate_titles(articles)
 

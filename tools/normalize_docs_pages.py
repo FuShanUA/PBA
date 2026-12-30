@@ -14,13 +14,17 @@ import argparse
 import json
 import os
 import re
+import sys
 from html import escape
 
 from bs4 import BeautifulSoup
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+from tools.page_history import links as history_links
 CONTENT_DIR = os.path.join(ROOT, "content", "docs")
 DOCS_JSON = os.path.join(ROOT, "data", "sources", "docs.json")
+MANIFEST = os.path.join(ROOT, "data", "docs_manifest.json")
 UPSTREAM = "https://www.palantir.com"
 HEADER_CLASS = "archive-page-nav"
 PRODUCT_NAMES = {"foundry": "Foundry", "apollo": "Apollo", "gotham": "Gotham"}
@@ -76,16 +80,36 @@ def section_label(url, slug, lang, titles):
     return " · ".join(p for p in parts if p)
 
 
-def build_header(slug, lang, source_url, section, has_sibling):
+def retired_dates():
+    if not os.path.isfile(MANIFEST):
+        return {}
+    try:
+        with open(MANIFEST, encoding="utf-8") as f:
+            entries = json.load(f).get("entries", {})
+        return {slug: (entry.get("last_checked") or "")[:10]
+                for slug, entry in entries.items() if entry.get("status") == "retired"}
+    except Exception:
+        return {}
+
+
+def build_header(slug, lang, source_url, section, has_sibling, retired_at="", history=()):
     label = "查看 Palantir 原文" if lang == "zh" else "View original on Palantir"
     switch_label = "English" if lang == "zh" else "中文"
     sibling = "page.html" if lang == "zh" else "page_zh.html"
     pieces = []
+    if retired_at:
+        note = (f"此页面已于 {retired_at} 从原站下线，以下为存档副本"
+                if lang == "zh" else
+                f"Retired from the source site on {retired_at}; archive copy")
+        pieces.append(f'<span class="archive-retired">{escape(note)}</span>')
     if section:
         pieces.append(f'<span class="archive-section">{escape(section)}</span>')
     links = []
     if has_sibling:
         links.append(f'<a href="{sibling}">{switch_label}</a>')
+    for stamp_label, href in history:
+        prefix = "历史 " if lang == "zh" else "Revision "
+        links.append(f'<a href="{href}">{prefix}{stamp_label}</a>')
     if source_url:
         links.append(f'<a href="{escape(source_url)}" target="_blank" rel="noopener noreferrer">{label} ↗</a>')
     if links:
@@ -99,7 +123,7 @@ def build_header(slug, lang, source_url, section, has_sibling):
     )
 
 
-def normalize_html(html, slug, lang, source_url, archived, titles):
+def normalize_html(html, slug, lang, source_url, archived, titles, retired=None):
     soup = BeautifulSoup(html, "html.parser")
 
     for stale in soup.select(f"div.{HEADER_CLASS}"):
@@ -130,7 +154,11 @@ def normalize_html(html, slug, lang, source_url, archived, titles):
     section = section_label(source_url, slug, lang, titles)
     has_sibling = os.path.isfile(os.path.join(CONTENT_DIR, slug,
                                               "page.html" if lang == "zh" else "page_zh.html"))
-    header = BeautifulSoup(build_header(slug, lang, source_url, section, has_sibling), "html.parser")
+    retired_at = (retired or {}).get(slug, "")
+    history = history_links(os.path.join(CONTENT_DIR, slug), lang)
+    header = BeautifulSoup(
+        build_header(slug, lang, source_url, section, has_sibling, retired_at, history),
+        "html.parser")
     body = soup.find("body")
     if body is None:
         return str(soup), section
@@ -166,6 +194,7 @@ def normalize_page(slug):
     """
     if not _CONTEXT:
         _CONTEXT["titles"] = load_titles()
+        _CONTEXT["retired"] = retired_dates()
         _CONTEXT["archived"] = {
             s for s in os.listdir(CONTENT_DIR)
             if os.path.isfile(os.path.join(CONTENT_DIR, s, "page.html"))
@@ -179,7 +208,8 @@ def normalize_page(slug):
         with open(path, encoding="utf-8") as f:
             original = f.read()
         updated, _ = normalize_html(original, slug, lang, url,
-                                    _CONTEXT["archived"], _CONTEXT["titles"])
+                                    _CONTEXT["archived"], _CONTEXT["titles"],
+                                    _CONTEXT["retired"])
         if updated != original:
             with open(path, "w", encoding="utf-8") as f:
                 f.write(updated)
@@ -192,6 +222,7 @@ def main():
     args = parser.parse_args()
 
     titles = load_titles()
+    retired = retired_dates()
     slugs = args.slug or sorted(
         s for s in os.listdir(CONTENT_DIR)
         if os.path.isfile(os.path.join(CONTENT_DIR, s, "page.html"))
@@ -207,7 +238,7 @@ def main():
                 continue
             with open(path, encoding="utf-8") as f:
                 original = f.read()
-            updated, _ = normalize_html(original, slug, lang, url, archived, titles)
+            updated, _ = normalize_html(original, slug, lang, url, archived, titles, retired)
             if updated != original:
                 changed += 1
                 if not args.dry_run:

@@ -30,6 +30,7 @@ def build_index(sources):
     """Merge all sources into a unified index."""
     all_articles = []
     all_pending = []
+    all_retired = []
     bc_counts = {}
     sc_counts = {}
     dt = {}
@@ -50,6 +51,19 @@ def build_index(sources):
         articles = source_data.get("articles", [])
         visible = [a for a in articles if not a.get("hidden", False) and not a.get("pending", False)]
         pending = [a for a in articles if a.get("pending", False) and not a.get("hidden", False)]
+        # Retired pages stay readable as archive copies but must not appear as
+        # current content, so they travel in their own list.
+        for a in articles:
+            if not a.get("retired"):
+                continue
+            zh = local_translation_path(source_name, a)
+            all_retired.append({
+                "s": a["s"], "t": a.get("t", ""), "tt": a.get("tt", ""),
+                "u": a.get("u", ""), "source": source_name,
+                "hp": a.get("hp", ""),
+                "hz": zh if os.path.isfile(zh) else "",
+                "retired_at": a.get("retired_at", ""),
+            })
         source_meta[source_name] = {
             "source_name": source_data.get("source_name", source_name),
             "source_name_zh": source_data.get("source_name_zh", source_name),
@@ -120,6 +134,7 @@ def build_index(sources):
         "sources": source_meta,
         "articles": all_articles,
         "pending": all_pending,
+        "retired": all_retired,
         "bc": bc_counts,
         "sc": sc_counts,
         "dt": dt,

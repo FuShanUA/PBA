@@ -295,6 +295,15 @@ def scrape_page(page, url, manifest):
     # Save content
     os.makedirs(os.path.join(CONTENT_DIR, slug), exist_ok=True)
     reader_path = os.path.join(CONTENT_DIR, slug, "page.html")
+    if entry and entry.get("content_hash") and entry.get("content_hash") != content_hash:
+        # A real content change: keep the superseded revision browsable rather
+        # than overwriting it without a trace.
+        try:
+            sys.path.insert(0, ROOT)
+            from tools.page_history import snapshot
+            snapshot(os.path.join(CONTENT_DIR, slug))
+        except Exception as exc:
+            print(f"  history snapshot failed for {slug}: {str(exc)[:60]}", flush=True)
     with open(reader_path, "w", encoding="utf-8") as f:
         f.write(
             build_page_html(

@@ -68,9 +68,18 @@ class RetiredPages(unittest.TestCase):
             saved = gen_docs_json.MANIFEST
             gen_docs_json.MANIFEST = path
             try:
-                self.assertEqual(gen_docs_json.retired_slugs(), {"gone"})
+                self.assertEqual(set(gen_docs_json.retired_slugs()), {"gone"})
             finally:
                 gen_docs_json.MANIFEST = saved
+
+    def test_retired_pages_travel_in_their_own_index_list(self):
+        with open(os.path.join(ROOT, "data", "index.json"), encoding="utf-8") as handle:
+            index = json.load(handle)
+        self.assertIn("retired", index)
+        current = {a["s"] for a in index["articles"]}
+        for entry in index["retired"]:
+            self.assertNotIn(entry["s"], current)
+            self.assertTrue(entry.get("hp"))
 
 
 if __name__ == "__main__":

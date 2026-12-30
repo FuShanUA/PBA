@@ -251,6 +251,38 @@ footer{text-align:center;padding:20px;color:var(--muted);border-top:1px solid va
     return details;
   }
 
+  // Retired pages are archive copies, not current content: reachable here, but
+  // never mixed into the live listings.
+  function createRetiredBlock(entries) {
+    if (!entries.length) return null;
+    var details = document.createElement("details");
+    details.className = "docs-details docs-month retired-block";
+    var summary = document.createElement("summary");
+    summary.textContent = "已下线页面 · " + entries.length + " 页存档";
+    details.appendChild(summary);
+    var scroll = document.createElement("div");
+    scroll.className = "docs-scroll";
+    var list = document.createElement("div");
+    list.className = "docs-list";
+    entries.forEach(function(entry) {
+      var item = document.createElement("a");
+      item.className = "docs-item";
+      item.href = entry.hz || entry.hp || "#";
+      var title = document.createElement("span");
+      title.className = "docs-item-title";
+      title.textContent = entry.tt || entry.t || entry.s;
+      var badge = document.createElement("span");
+      badge.className = "source-badge docs docs-item-badge";
+      badge.textContent = entry.retired_at ? "下线 " + entry.retired_at : "已下线";
+      item.appendChild(title);
+      item.appendChild(badge);
+      list.appendChild(item);
+    });
+    scroll.appendChild(list);
+    details.appendChild(scroll);
+    return details;
+  }
+
   // The per-run summary only describes the latest scan, so a quiet day would
   // hide everything the previous day reported. Bucket the retained runs by the
   // month they landed in, so docs sit alongside the articles of that month.
@@ -326,8 +358,13 @@ footer{text-align:center;padding:20px;color:var(--muted);border-top:1px solid va
       (index.articles || []).forEach(function(article) {
         if (article.source === "docs") docsMap[article.s] = article;
       });
+      var retired = (index.retired || []).slice().sort(function(a, b) {
+        return (b.retired_at || "").localeCompare(a.retired_at || "")
+          || (a.tt || a.t || "").localeCompare(b.tt || b.t || "");
+      });
       var docsTotal = docs.totals.added + docs.totals.changed;
       count.textContent = "共 " + articles.length + " 篇文章，" + docsTotal + " 页文档更新，" + docs.totals.announcements + " 条文档公告";
+      if (retired.length) count.textContent += "，" + retired.length + " 页已下线存档";
       var monthCounts = {};
       articles.forEach(function(article) {
         var monthKey = effectiveDate(article).slice(0, 7);
@@ -359,6 +396,19 @@ footer{text-align:center;padding:20px;color:var(--muted);border-top:1px solid va
         var block = createDocsMonthBlock(bucket, docsMap);
         if (block) group.group.appendChild(block);
       });
+      var retiredBlock = createRetiredBlock(retired);
+      if (retiredBlock) {
+        var section = document.createElement("section");
+        section.className = "month-group";
+        var header = document.createElement("div");
+        header.className = "month-header";
+        var heading = document.createElement("h2");
+        heading.textContent = "存档";
+        header.appendChild(heading);
+        section.appendChild(header);
+        section.appendChild(retiredBlock);
+        timeline.appendChild(section);
+      }
     })
     .catch(function(error) {
       console.error(error);
