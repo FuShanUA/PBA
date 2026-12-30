@@ -616,7 +616,14 @@ def plausible_pair(source, translated):
     if not source_is_sentence and any(p in dst for p in TERMINAL_PUNCT):
         return False
     cjk = _cjk_count(dst)
-    if len(src) <= 30 and cjk > 12 and cjk > 3.0 * len(src):
+    # Chinese is denser than English, so a short label shrinks. Growth past the
+    # source length means the reply absorbed a neighbouring clause: "DevOps"
+    # arriving as "在页面底部选择". The floor keeps ordinary two-to-four character
+    # renderings of very short terms legal.
+    # An initialism legitimately expands ("AI & ML" -> 人工智能与机器学习), so the
+    # ratio does not apply to sources made only of capitals and separators.
+    initialism = re.fullmatch(r"[A-Z0-9 &/.\-]+", src) is not None
+    if len(src) <= 40 and not initialism and cjk > max(6, 1.15 * len(src)):
         return False
     # A standalone content word cannot collapse to a single Chinese function
     # word ("Observability" -> "和"); that is a shifted reply. A fragment ending

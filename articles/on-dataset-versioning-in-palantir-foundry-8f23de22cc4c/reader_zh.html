@@ -1,8 +1,9 @@
 <!DOCTYPE html>
+
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"/>
+<meta content="width=device-width,initial-scale=1" name="viewport"/>
 <title>Palantir Foundry 中的数据集版本管理</title>
 <style>
 body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:680px;margin:0 auto;padding:40px 20px;line-height:1.7;color:#242424}
@@ -11,14 +12,14 @@ img{max-width:100%;height:auto}
 pre{overflow-x:auto;background:#f5f5f5;padding:16px}
 </style>
 </head>
-<body>
+<body><div class="archive-page-nav" style="max-width:760px;margin:0 auto;padding:16px 20px 0;font-size:.82em;color:#6b6b6b;display:flex;flex-wrap:wrap;gap:4px 16px;justify-content:space-between;align-items:baseline"><span class="archive-links"><a href="reader.html">English</a> · <a href="https://blog.palantir.com/on-dataset-versioning-in-palantir-foundry-8f23de22cc4c" rel="noopener noreferrer" target="_blank">查看原文 ↗</a></span></div>
 <article><h1>Palantir Foundry 中的数据集版本管理</h1>
-<p><img alt="Robert Fink" src="https://miro.medium.com/v2/resize:fill:64:64/0*cdQovFqg9Q0_8VvM. width=32 height=32" /><br />
+<p><img alt="Robert Fink" src="https://miro.medium.com/v2/resize:fill:64:64/0*cdQovFqg9Q0_8VvM. width=32 height=32"/><br/>
 Robert Fink</p>
 <p>7 分钟阅读量 · 2019年11月14日</p>
-<p><img alt="Press enter or click to view image in full size" src="https://miro.medium.com/v2/resize:fit:700/1*SuNWWOVQD8cDQuvblaIN7Q.jpeg width=700 height=451" /></p>
+<p><img alt="Press enter or click to view image in full size" src="https://miro.medium.com/v2/resize:fit:700/1*SuNWWOVQD8cDQuvblaIN7Q.jpeg width=700 height=451"/></p>
 <p>如果您最近访问过 Palantir 的网站，就会发现我们的平台能够让组织“像软件工程师管理代码一样管理数据”。Git 等协作工具在软件工程工具链中扮演着核心角色：Git 提交确立代码版本，而 Git 分支则将开发人员和功能特性隔离到各自的沙箱中。在这篇博文中，我们将探讨为什么数据集版本控制和沙箱化对协作式数据工程至关重要，这完全类比了 Git 工作流对于软件工程师的重要性。</p>
-<p><img alt="Press enter or click to view image in full size" src="https://miro.medium.com/v2/resize:fit:700/1*IVF25p57C7_FBYnxLkTBlQ.png width=700 height=317" /><br />
+<p><img alt="Press enter or click to view image in full size" src="https://miro.medium.com/v2/resize:fit:700/1*IVF25p57C7_FBYnxLkTBlQ.png width=700 height=317"/><br/>
 分支（抱歉借题发挥）。照片来自 Pixabay，在此致谢！</p>
 <p>我们讨论的起点是一个经常从客户那里听到的简单需求：“我们能否将数据集从 Palantir Foundry 导出到现有的数据湖或 S3 存储桶中？”虽然这当然是可以实现的，但必须明白，导出后的数据集恰恰缺失了那些让 Foundry 成为卓越协作式数据工程工具的版本控制和沙箱化特性。通过 Git 的类比我们将看到，如果（反事实地）缺失这些特性，在软件工程场景下很容易导致软件缺陷，而在数据工程场景下则会引发数据不一致。</p>
 <h3>协作式软件工程</h3>
@@ -29,7 +30,7 @@ Robert Fink</p>
 <p>为了安全地使用导出的目录，我们需要通过读写锁来同步所有访问操作，特别是要防止一个写入者与一个或多个读取者/写入者并发访问。（只要没有并发写入者，多个并发读取者是没有问题的。）文件系统通常无法跨文件和目录提供此类锁定机制，因此与 Git 仓库相比，导出的代码目录实际上并没有太大用处。那么，标准的代码导出机制（例如导出到构件仓库如 JCenter 的 Java 源码 JAR 文件）存储的是不可变的构件，这也就不足为奇了：它们被一次性导出和写入，通过提交哈希进行唯一命名，此后便不再更改。这其实就是实现读写锁的一种方式……</p>
 <h3>协作式数据工程</h3>
 <p>现在，让我们将注意力转向数据工程工作流，并应用上述经验。正如 Git 对代码进行版本控制一样，Foundry 对数据也进行了版本控制：Foundry 数据集（以及其中包含的所有文件）是版本化的，并支持将分支作为沙箱机制。这意味着 Foundry 数据集支持安全的并发访问：由于每个数据集版本都是不可变的（就像 Git 提交是不可变的一样），不同的用户可以在某个特定的固定版本上读取数据集，同时其他用户可以更新同一个数据集；该用户执行的更改（例如添加或删除数据、更改模式等）会作为新版本¹ 进行存储，因此不会干扰其他用户的读取工作流。如果不同的用户分别写入各自的分支，他们甚至可以并发写入同一个数据集。</p>
-<p><img alt="Get Robert Fink's stories in your inbox" src="https://blog.robertfink.de/" /></p>
+<p><img alt="Get Robert Fink's stories in your inbox" src="https://blog.robertfink.de/"/></p>
 <p>这种版本控制和分支功能对于数据管道尤为重要。数据管道是一系列数据转换步骤，将某些输入数据集转化为一个或多个经过细化/过滤/充实的派生数据集。由于输出数据集是版本化的，我们可以安全地调度此类转换作业，以跨数据平台更新数据集，而无需担心数据损坏的风险。</p>
 <p>那么，“将 Foundry 数据集导出到 S3”意味着什么呢？就像 Git 仓库可以导出到普通文件系统一样，Foundry 数据集当然也可以导出到 S3 存储桶。（事实上，在幕后，Foundry 数据集通常已经存储在 S3 存储桶中了，就像 Git 仓库通常已经存储在文件系统中一样。）然而，通过将数据集从版本化文件系统导出到非版本化文件系统（S3²），导出的数据集会出现我们在前文 Git 案例中描述过的相同异常情况：</p>
 <ul>
@@ -43,9 +44,9 @@ Robert Fink</p>
 <h3>作者</h3>
 <p>Mark 和 Robert 是 Palantir Foundry 数据平台的创始工程师。</p>
 <h3>脚注</h3>
-<p>¹ 为了避免过高的存储成本，Foundry 存储了快照和差异的混合体，就像 Git 一样。这对于包含不可变记录的仅追加数据集（例如系统日志或传感器读数）尤为有用，这些数据集通常是我们客户使用的最大（且增长最快）的数据集。我们的版本控制方案对于此类数据集没有存储开销：在幕后，我们实际上将每个差异存储在底层文件系统中的单独文件夹中（例如，datasetA/diff1，datasetA/diff2，...），这样整个数据集就简单地由 datasetA/* 表示。（实际情况比这更复杂，因为用户可以有选择地从这些差异中删除文件，但您可以从中看出在这种情况下零存储开销的理念。）<br />
-² 虽然 S3 支持对象级版本控制，但一个数据集通常包含多个文件（例如 Parquet 文件）。S3 不支持对整个由 S3 支撑的 Hadoop 子目录进行原子版本控制。<br />
-³ 然而，细节决定成败……读取者该如何在整个读取过程中持续监控 LOCK 文件的不存在状态呢？<br />
+<p>¹ 为了避免过高的存储成本，Foundry 存储了快照和差异的混合体，就像 Git 一样。这对于包含不可变记录的仅追加数据集（例如系统日志或传感器读数）尤为有用，这些数据集通常是我们客户使用的最大（且增长最快）的数据集。我们的版本控制方案对于此类数据集没有存储开销：在幕后，我们实际上将每个差异存储在底层文件系统中的单独文件夹中（例如，datasetA/diff1，datasetA/diff2，...），这样整个数据集就简单地由 datasetA/* 表示。（实际情况比这更复杂，因为用户可以有选择地从这些差异中删除文件，但您可以从中看出在这种情况下零存储开销的理念。）<br/>
+² 虽然 S3 支持对象级版本控制，但一个数据集通常包含多个文件（例如 Parquet 文件）。S3 不支持对整个由 S3 支撑的 Hadoop 子目录进行原子版本控制。<br/>
+³ 然而，细节决定成败……读取者该如何在整个读取过程中持续监控 LOCK 文件的不存在状态呢？<br/>
 ⁴ 除了版本控制和分支之外，我们的实现还提供了客户端/端到端加密。</p></article>
 </body>
 </html>

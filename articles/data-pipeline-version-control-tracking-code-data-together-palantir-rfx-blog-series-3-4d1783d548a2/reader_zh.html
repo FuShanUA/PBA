@@ -30,7 +30,7 @@ article a:hover{text-decoration:underline}
 .nav{margin-bottom:28px}
 .nav a{color:#2e86de;text-decoration:none;font-size:.88em}
 .nav a:hover{text-decoration:underline}
-</style></head><body>
+</style></head><body><div class="archive-page-nav" style="max-width:760px;margin:0 auto;padding:16px 20px 0;font-size:.82em;color:#6b6b6b;display:flex;flex-wrap:wrap;gap:4px 16px;justify-content:space-between;align-items:baseline"><span class="archive-links"><a href="reader.html">English</a> · <a href="https://blog.palantir.com/data-pipeline-version-control-tracking-code-data-together-palantir-rfx-blog-series-3-4d1783d548a2" rel="noopener noreferrer" target="_blank">查看原文 ↗</a></span></div>
 <h1>数据管道版本控制：一起跟踪代码和数据（Palantir RFx 博客系列，#3）</h1>
 <div class="meta">2022-10-31 · <a href="https://blog.palantir.com/data-pipeline-version-control-tracking-code-data-together-palantir-rfx-blog-series-3-4d1783d548a2">Original →</a></div>
 <article><h2 id="1a2d">在数据生态系统中，版本控制对于追踪代码变更和数据本身的变更至关重要。</h2>
@@ -43,7 +43,7 @@ article a:hover{text-decoration:underline}
 <p id="501f">在 2016 年发布 <a href="https://www.palantir.com/platforms/foundry/" rel="noopener ugc nofollow" target="_blank">Palantir Foundry 平台</a>时，我们将重心放在为用户提供构建高质量数据管道的工具上。由于代码和数据在该领域内的交互方式极为复杂，VC 成为构建强大数据管道的关键组件。在数据管道的生命周期中，用于定义数据转换并生成中间和最终数据集的代码将经历复杂的演进。能够追踪这种演进——并理解哪种代码与数据的组合导致了哪种结果——是数据生态系统的关键要素。</p>
 <p id="8e56">在这篇博文中，我们将探讨什么是数据管道版本控制、它为何重要，以及组织如何制定需求以确保对这些能力提供最高质量的支持。</p>
 <h2 id="ab4c">什么是数据管道版本控制？</h2>
-<p id="6a22"><a href="/data-connection-the-first-step-in-data-integration-palantir-rfx-blog-series-2-efd908a449bb" rel="noopener ugc nofollow" target="_blank">数据管道</a>可以描述为一系列通过增量逻辑<strong>转换</strong>连接起来的<strong>数据集</strong>。数据集本身是数据文件（电子表格、文档、图像等）的集合。转换是以某种有用方式更改数据集的软件代码（或逻辑）。例如，开发人员可能会编写转换逻辑来清洗、连接、解析或合并数据集。一个数据管道可以包含数百个逻辑转换，每一个都通过一系列长长的增量步骤对前一个状态进行修改。数据管道版本控制旨在追踪这些众多差异造成的混乱——在一个转换逻辑与数据本身深度交织的系统中，追踪做了哪些修改、何时修改以及由谁修改。</p>
+<p id="6a22"><a href="../data-connection-the-first-step-in-data-integration-palantir-rfx-blog-series-2-efd908a449bb/reader.html" rel="noopener ugc nofollow" target="_blank">数据管道</a>可以描述为一系列通过增量逻辑<strong>转换</strong>连接起来的<strong>数据集</strong>。数据集本身是数据文件（电子表格、文档、图像等）的集合。转换是以某种有用方式更改数据集的软件代码（或逻辑）。例如，开发人员可能会编写转换逻辑来清洗、连接、解析或合并数据集。一个数据管道可以包含数百个逻辑转换，每一个都通过一系列长长的增量步骤对前一个状态进行修改。数据管道版本控制旨在追踪这些众多差异造成的混乱——在一个转换逻辑与数据本身深度交织的系统中，追踪做了哪些修改、何时修改以及由谁修改。</p>
 <p id="5b96">面向代码的版本控制系统帮助追踪和管理软件代码的变更。它们为不同开发人员在同一共享环境中编写代码提供了机制。任何 VC 系统的一个核心概念是<a href="https://www.palantir.com/docs/foundry/data-integration/branching/#branches-in-builds" rel="noopener ugc nofollow" target="_blank">分支</a>。开发人员创建自己的新代码“分支”，在其中独立编写、测试和修改，而不会影响主分支。一旦新分支获准投入生产，它就可以作为新版本合并回主分支。通过让成千上万的开发人员能够在同一代码库上协作，版本控制系统为软件开发运营（“DevOps”）提供了骨干支撑，并提供了一种机制，使组织在新版本不理想时能够“时光倒流”回退到之前的版本。</p>
 <p id="58db">面向数据的版本控制系统追踪数据本身的变更。数据与代码的主要区别之一在于，当企业使用数据时，数据通常具有多种用途，而代码通常只为某一特定目的设计。一个给定的数据集可能在一种场景中用于操作，在第二种场景中用于分析，在第三种场景中用于提供信息——每一种用途都受制于自身的策略和限制。这些基于用途的差异给面向数据的 VC 系统带来了独特的挑战。虽然数据也有分支和版本，但数据真正重要的是<em>它从哪里来</em>和<em>它要到哪里去</em>。了解数据从何而来被称为<em>血缘关系</em>，借此可以查看数据在转换之前应用了哪些策略。了解数据要去往何处被称为<em>继承</em>，有助于决定当数据在管道中流转时应保留哪些策略。</p>
 <p id="f1a0">数据的版本控制也带来了一个独特的挑战，因为数据可以有多种形式。代码是一种可预测的数据类型，因为它是基于文本的，并有严格的规则来控制这些文本如何组合在一起。其他类型的数据通常缺乏这种限制。为了确保对<em>所有</em>数据的<em>所有</em>变更都能得到同等追踪，面向数据的 VC 系统通常要求变更符合 ACID 标准。ACID（原子性、一致性、隔离性和持久性）意味着每次变更都可以被视为一个独立的单元。实现文本变更的 ACID 合规性相对简单，但对于图像或音频等更复杂的数据源来说，实现起来就困难得多了。ACID 保证是数据版本控制的一项重要要求，因此也是数据管道版本控制的要求。数据管道的版本控制非常难实现，因为它需要支持所有这些概念——版本、分支、血缘关系、继承、ACID 保证——以及其他要素。</p>

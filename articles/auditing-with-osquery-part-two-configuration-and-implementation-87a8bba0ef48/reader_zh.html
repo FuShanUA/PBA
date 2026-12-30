@@ -1,8 +1,9 @@
 <!DOCTYPE html>
+
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"/>
+<meta content="width=device-width,initial-scale=1" name="viewport"/>
 <title>使用 osquery 审计：第二部分 — 配置与实施</title>
 <style>
 body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:680px;margin:0 auto;padding:40px 20px;line-height:1.7;color:#242424}
@@ -11,32 +12,32 @@ img{max-width:100%;height:auto}
 pre{overflow-x:auto;background:#f5f5f5;padding:16px}
 </style>
 </head>
-<body>
+<body><div class="archive-page-nav" style="max-width:760px;margin:0 auto;padding:16px 20px 0;font-size:.82em;color:#6b6b6b;display:flex;flex-wrap:wrap;gap:4px 16px;justify-content:space-between;align-items:baseline"><span class="archive-links"><a href="reader.html">English</a> · <a href="https://blog.palantir.com/auditing-with-osquery-part-two-configuration-and-implementation-87a8bba0ef48" rel="noopener noreferrer" target="_blank">查看原文 ↗</a></span></div>
 <article>
 <h1>使用 osquery 审计：第二部分 — 配置与实施</h1>
 <p>8 分钟阅读·2018 年 12 月 14 日</p>
-<p><img alt="" src="https://miro.medium.com/v2/resize:fit:700/1*VdbOuGDB6Qo0tPiCRIiaoQ.png" /></p>
+<p><img alt="" src="https://miro.medium.com/v2/resize:fit:700/1*VdbOuGDB6Qo0tPiCRIiaoQ.png"/></p>
 <p>在《使用 osquery 进行审计：第一部分 —— Linux 审计框架简介》中，我们介绍了 Linux 审计框架的基础知识。在这篇文章中，我们将重点探讨 osquery 审计的实现细节。除了配置审计功能外，我们还将为读者提供降低性能开销和日志数据量的策略，这两者通常伴随大多数审计配置而生。</p>
 <h2>使用 osquery 启用审计</h2>
 <p>命令行标志是改变 osquery 核心行为的主要方式。基础配置所需的相关审计标志如下所示：</p>
 <ul>
-<li><strong>--audit_allow_sockets=true</strong><br />
+<li><strong>--audit_allow_sockets=true</strong><br/>
 指示 osquery 记录网络连接（bind() 和 connect() 系统调用）</li>
-<li><strong>--audit_allow_process_events=true</strong><br />
+<li><strong>--audit_allow_process_events=true</strong><br/>
 指示 osquery 记录进程执行情况（execve() 系统调用）</li>
-<li><strong>--audit_allow_config=true</strong><br />
+<li><strong>--audit_allow_config=true</strong><br/>
 指示 osquery 允许更改审计配置选项。如果使用自定义审计规则，可能需要禁用此项。</li>
-<li><strong>--audit_persist=true</strong><br />
+<li><strong>--audit_persist=true</strong><br/>
 指示 osquery 在失去连接时重新获取对 netlink 套接字的访问权限</li>
-<li><strong>--disable_audit=false</strong><br />
+<li><strong>--disable_audit=false</strong><br/>
 指示 osquery 启用审计</li>
-<li><strong>--events_expiry=1</strong><br />
+<li><strong>--events_expiry=1</strong><br/>
 指示 osquery 在单次查询后使事件过期</li>
-<li><strong>--events_max=500000</strong><br />
+<li><strong>--events_max=500000</strong><br/>
 指示 osquery 在由查询间隔定义的 SELECT 操作之间缓冲 500,000 个事件</li>
-<li><strong>--logger_plugin=filesystem</strong><br />
+<li><strong>--logger_plugin=filesystem</strong><br/>
 指示 osquery 将日志记录到文件系统</li>
-<li><strong>--watchdog_memory_limit=350</strong><br />
+<li><strong>--watchdog_memory_limit=350</strong><br/>
 指示 osquery 将内存限制提升至 350mb</li>
 </ul>
 <p>这些命令行标志通常保存到 <code>/etc/osquery/osquery.flags</code>。</p>
@@ -52,7 +53,7 @@ pre{overflow-x:auto;background:#f5f5f5;padding:16px}
 <p>虽然在查询中使用通配符（例如 <code>SELECT * FROM process_events</code> 和 <code>SELECT * FROM socket_events</code>）很方便，但请考虑一下，当规模扩展到 10 台、1000 台甚至 10,000 台主机时，这些数据会消耗多少存储空间。如果只查询特定列，能够将平均进程和套接字事件大小减少 25%，那么整体的 osquery 审计日志数据量就会缩减 25%。在收集数据时要有所选择，以最大程度减少 osquery 生成的日志数据量。</p>
 <h3>使用 SQL 过滤多余事件</h3>
 <p>考虑是否需要记录系统上每个二进制文件的进程执行情况。有许多工具会被频繁使用，但几乎不提供安全或取证价值，例如 <code>awk</code>、<code>sed</code>、<code>tr</code>、<code>cut</code>。</p>
-<p>只需创建如下查询，对 osquery 的性能影响微乎其微，却能节省大量日志数据量：<br />
+<p>只需创建如下查询，对 osquery 的性能影响微乎其微，却能节省大量日志数据量：<br/>
 <code>SELECT * FROM process_events WHERE path NOT IN ('/usr/bin/awk', '/usr/bin/sed', '/usr/bin/tr');</code></p>
 <p>注意：如本系列博文第一部分所述，以这种方式排除事件并不会降低性能开销。osquery 仍然必须处理通过 SQL 过滤掉的事件，只是不记录它们而已。</p>
 <h3>仅记录成功的套接字事件</h3>
@@ -74,11 +75,11 @@ pre{overflow-x:auto;background:#f5f5f5;padding:16px}
 </ul>
 <p>如果以上所有项均已确认无误，我们主要使用以下两种故障排除策略：</p>
 <ol>
-<li>停止所有正在运行的 osquery 进程，并使用 <code>--verbose</code> 标志将 osqueryd 作为前台进程运行，检查输出是否存在错误：<br />
+<li>停止所有正在运行的 osquery 进程，并使用 <code>--verbose</code> 标志将 osqueryd 作为前台进程运行，检查输出是否存在错误：<br/>
 (a) <code>$ osqueryctl stop; osqueryd --flagfile=/etc/osquery/osquery.flags --verbose</code></li>
-<li>停止所有正在运行的 osquery 进程，并使用隐藏的 <code>--audit_debug=true</code> 标志运行 osqueryi：<br />
-(a) <code>$ osqueryctl stop; osqueryi --flagfile=/etc/osquery/osquery.flags --audit_debug=true --verbose</code><br />
-(b) osqueryi 会将你带入交互式 shell，类似于 sqlite 呈现的界面<br />
+<li>停止所有正在运行的 osquery 进程，并使用隐藏的 <code>--audit_debug=true</code> 标志运行 osqueryi：<br/>
+(a) <code>$ osqueryctl stop; osqueryi --flagfile=/etc/osquery/osquery.flags --audit_debug=true --verbose</code><br/>
+(b) osqueryi 会将你带入交互式 shell，类似于 sqlite 呈现的界面<br/>
 (c) <code>--audit_debug</code> 标志将输出 osqueryd 从 netlink 套接字接收到的、尚未处理为内部表格格式的原始审计事件。如果没有出现审计事件，很可能是某些配置有误。</li>
 </ol>
 <h2>理解性能影响</h2>
@@ -136,7 +137,7 @@ sudo auditctl -D
 # rule for
 for SYSCALL in connect bind execve
   do 
-  echo -e &quot;\nReport for $SYSCALL syscall&quot; 
+  echo -e "\nReport for $SYSCALL syscall" 
   ausearch --syscall $SYSCALL --line-buffered --raw | aureport --executable --summary | head -15
 done
 </code></pre>
@@ -155,7 +156,7 @@ total  file
 <p>在某些情况下，我怀疑用户曾尝试在系统上使用 osquery 启用审计，却发现 osquery 消耗了无法接受的 CPU 周期。由于找不到明显的解决方案，他们认定这不是合适的工具，并放弃了将其用于审计目的的想法。</p>
 <p>虽然承认审计框架在某些方面存在不足，但我们仍希望提供一些选项，以降低在系统上启用该框架所带来的性能影响。</p>
 <p>一种方案是为不感兴趣的进程创建自定义审计规则列表。参考上述压力测试生成的报告。<code>/usr/bin/python2.7</code> 生成了 10240 次 connect() 系统调用。我们可以将此二进制文件作为创建排除审计规则的示例。</p>
-<p>这些“过滤”审计规则的格式如下：<br />
+<p>这些“过滤”审计规则的格式如下：<br/>
 <code>-a never,exit -F exe=/path/to/bin -S [all|syscall_name]</code></p>
 <p>我们指示审计系统针对位于 <code>/path/to/bin</code> 的二进制文件，<strong>永远不</strong>为其 <strong>all</strong> 系统调用或特定系统调用生成审计事件。</p>
 <h3>使用审计规则过滤嘈杂进程</h3>

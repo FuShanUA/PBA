@@ -1,8 +1,9 @@
 <!DOCTYPE html>
+
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"/>
+<meta content="width=device-width,initial-scale=1" name="viewport"/>
 <title>用于网络防御的 Windows 事件转发</title>
 <style>
 body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:680px;margin:0 auto;padding:40px 20px;line-height:1.7;color:#242424}
@@ -11,9 +12,9 @@ img{max-width:100%;height:auto}
 pre{overflow-x:auto;background:#f5f5f5;padding:16px}
 </style>
 </head>
-<body>
+<body><div class="archive-page-nav" style="max-width:760px;margin:0 auto;padding:16px 20px 0;font-size:.82em;color:#6b6b6b;display:flex;flex-wrap:wrap;gap:4px 16px;justify-content:space-between;align-items:baseline"><span class="archive-links"><a href="reader.html">English</a> · <a href="https://blog.palantir.com/windows-event-forwarding-for-network-defense-cb208d5ff86f" rel="noopener noreferrer" target="_blank">查看原文 ↗</a></span></div>
 <article><h1>用于网络防御的 Windows 事件转发</h1>
-<p><img alt="" src="https://miro.medium.com/v2/resize:fit:700/1*ZsGlOWZRMdllJqqPt_iuzw.png" /></p>
+<p><img alt="" src="https://miro.medium.com/v2/resize:fit:700/1*ZsGlOWZRMdllJqqPt_iuzw.png"/></p>
 <p>要对数千台主机进行事件检测与响应，必须深入理解用户、应用程序和设备之间的行为与操作。虽然端点检测与防护工具能提供一些开箱即用的辅助，但对安全相关事件进行深度洞察与分析，对于检测高级威胁至关重要。过去几年里，Palantir 维护着一套内部 Windows 事件转发（WEF）流水线，用于生成并集中收集来自 Microsoft Windows 主机具有取证和安全价值的日志。一旦完成这些事件的收集与索引，我们不仅可以针对高保真安全事件（如日志删除）构建告警与检测策略（ADS），还能针对偏离常态的行为进行检测，例如异常的服务账户访问、访问敏感文件系统或注册表位置，或者恶意软件持久化机制的安装。</p>
 <p>这篇博文有两个目的：首先是分享我们在 WEF 配置和管理工作流方面的经验与分步指南；其次是介绍我们最近开源的 WEF 配置、订阅和组策略对象整合库：http://github.com/palantir/windows-event-forwarding。该 GitHub 项目提供了必要的构建基石，帮助组织快速评估并将 WEF 部署到生产环境，同时集中社区力量来改进 WEF 订阅并鼓励大家采用。尽管近年来 WEF 越来越普及，但 comprehensive 部署指南寥寥无几。因此，我们认为 WEF 在社区中的受重视程度仍然远远不够，希望这个项目能鼓励大家将其用于事件检测与响应。在与全球客户合作保护其环境的过程中，我们相信我们的配置代表了一套坚实的安全标准，可应用于任何规模和成熟度的组织，为检测与响应带来立竿见影的安全成效。</p>
 <p>我们对 Microsoft、IAD 及其他贡献者在这一领域所做的努力表示认可，并感谢他们提供了本文涉及的许多订阅、理念和技术。</p>
@@ -46,7 +47,7 @@ pre{overflow-x:auto;background:#f5f5f5;padding:16px}
 </ul>
 <p>随着新设备加入域并接收到相应的安全日志记录和 WEF 订阅 GPO，它们会自动开始转发事件，从而减轻了确保日志覆盖范围和质量的管理负担。</p>
 <p>以下是部署场景的可视化示意图：</p>
-<p><img alt="" src="https://miro.medium.com/v2/resize:fit:700/1*BEy-7deVVOWmi7WWBk6G-g.png" /></p>
+<p><img alt="" src="https://miro.medium.com/v2/resize:fit:700/1*BEy-7deVVOWmi7WWBk6G-g.png"/></p>
 <p>WEF 部署架构</p>
 <p>每个 Active Directory 站点（例如 US-WEST）都会部署一台 WEF 服务器（例如 WEST-WEF-01），运行事件日志收集器服务。一个组策略对象指示该站点内的所有客户端与 WEF 服务器进行通信，服务器会提供工作站应使用的订阅副本。这些订阅在 Git 中进行管理，并通过持续集成（CI）流水线部署。最后，转发的事件会被写入自定义事件通道，随后被标记并索引到安全信息和事件管理（SIEM）系统中。</p>
 <h3>局限性</h3>
@@ -60,7 +61,7 @@ pre{overflow-x:auto;background:#f5f5f5;padding:16px}
 <p>订阅是 WEF 的核心配置机制，决定了应该转发哪些事件、如何存储这些事件，以及发送的频率和批量大小。</p>
 <h3>定义 WEF 订阅</h3>
 <p>WEF 订阅规则集的核心内容是由一组 XML 文档定义的。下图展示了一个具有代表性的订阅及其核心组件的注释：</p>
-<p><img alt="" src="https://miro.medium.com/v2/resize:fit:700/1*YYctz2AeVvAtGNMdxrLrPA.png" /></p>
+<p><img alt="" src="https://miro.medium.com/v2/resize:fit:700/1*YYctz2AeVvAtGNMdxrLrPA.png"/></p>
 <p>WEF 订阅定义示例</p>
 <p>Microsoft MSDN 文档对此 XML 架构进行了解释。核心配置点包括：</p>
 <ul>
@@ -84,7 +85,7 @@ pre{overflow-x:auto;background:#f5f5f5;padding:16px}
 <p>以下展示了指定一组选择器和抑制器的结构化 XML 查询。此过滤器将抓取所有指定的事件 ID，但与 SECURITY_LOCAL_SYSTEM_RID 匹配的除外。</p>
 <pre><code>&lt;Query&gt;&lt;![CDATA[
     &lt;QueryList&gt;
-      &lt;Query Id=&quot;0&quot; Path=&quot;Security&quot;&gt;
+      &lt;Query Id="0" Path="Security"&gt;
         &lt;!-- 4624: An account was successfully logged on. --&gt;
         &lt;!-- 4625: An account failed to log on. --&gt;
         &lt;!-- 4634: An account was successfully logged off. --&gt;
@@ -92,8 +93,8 @@ pre{overflow-x:auto;background:#f5f5f5;padding:16px}
         &lt;!-- 4775: An account could not be mapped for logon. --&gt;
         &lt;!-- 4777: The domain controller failed to validate the credentials for an account. --&gt;
         &lt;!-- Suppress SECURITY_LOCAL_SYSTEM_RID A special account used by the OS, noisy --&gt;
-        &lt;Select Path=&quot;Security&quot;&gt;*[System[(EventID=4624 or EventID=4625 or EventID=4634 or EventID=4672 or EventID=4775 or EventID=4777)]]&lt;/Select&gt;
-        &lt;Suppress Path=&quot;Security&quot;&gt;*[EventData[Data[1]=&quot;S-1-5-18&quot;]]&lt;/Suppress&gt;
+        &lt;Select Path="Security"&gt;*[System[(EventID=4624 or EventID=4625 or EventID=4634 or EventID=4672 or EventID=4775 or EventID=4777)]]&lt;/Select&gt;
+        &lt;Suppress Path="Security"&gt;*[EventData[Data[1]="S-1-5-18"]]&lt;/Suppress&gt;
       &lt;/Query&gt;
     &lt;/QueryList&gt;]]&gt;&lt;/Query&gt;
 </code></pre>
@@ -132,16 +133,16 @@ pre{overflow-x:auto;background:#f5f5f5;padding:16px}
 <p>在整个机群配置好审计设置后，下一步是确定您希望通过 WEF 基础设施收集和集中处理哪些日志。Palantir 的 WEF 库包含一系列经过精心筛选的订阅，供您采用或修改以满足您的需求，详见下文的详细描述。</p>
 <p>订阅可以从 XML 定义进行定义和部署，也可以在事件查看器 GUI 中手动创建。要从 XML 文件部署订阅，请将它们全部放在一个目录中，并使用 PowerShell 导航到该目录。以下脚本可用于创建和启用我们在本存储库中提供的订阅。</p>
 <p><strong>注意：</strong> 此脚本专门设计用于与我们 WEF 库中提供的订阅文件名配合工作。如果您的 XML 文件名与实际的订阅名不匹配，可能需要进行修改。</p>
-<pre><code>Write-Output &quot;Starting the Windows Event Collector Service&quot;
+<pre><code>Write-Output "Starting the Windows Event Collector Service"
 Start-Service wecsvc
 Set-Service wecsvc -StartupType Automatic
 </code></pre>
-<pre><code>Write-Output &quot;Creating custom event subscriptions&quot;
+<pre><code>Write-Output "Creating custom event subscriptions"
 cd c:\folder-containing-xml-subscriptions\
-cmd /c &quot;for /r %i in (*.xml) do wecutil cs %i&quot;
+cmd /c "for /r %i in (*.xml) do wecutil cs %i"
 </code></pre>
-<pre><code>Write-Output &quot;Enabling custom event subscriptions&quot;
-cmd /c &quot;for /r %i in (*.xml) do wecutil ss %~ni /e:true&quot;
+<pre><code>Write-Output "Enabling custom event subscriptions"
+cmd /c "for /r %i in (*.xml) do wecutil ss %~ni /e:true"
 </code></pre>
 <h3>配置收集器</h3>
 <p>通过订阅定义了想要收集的事件后，接下来需要配置一台或多台服务器作为事件收集器（通常也称为订阅管理器）。这通常也可以通过 GPO 来完成，如上文的“部署 GPO”部分所述。</p>
@@ -208,10 +209,10 @@ foreach ($subscription in $xml) {
 <li>《高级 XML 过滤》</li>
 <li>《XPath 文档》</li>
 </ul>
-<hr />
-<p><strong>Authors</strong><br />
-Chris L.<br />
-Dane S.<br />
+<hr/>
+<p><strong>Authors</strong><br/>
+Chris L.<br/>
+Dane S.<br/>
 Joshua B.</p></article>
 </body>
 </html>

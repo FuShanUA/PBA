@@ -1,8 +1,9 @@
 <!DOCTYPE html>
+
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"/>
+<meta content="width=device-width,initial-scale=1" name="viewport"/>
 <title>使用 osquery 审计：第一部分 — Linux 审计框架入门</title>
 <style>
 body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:680px;margin:0 auto;padding:40px 20px;line-height:1.7;color:#242424}
@@ -11,15 +12,15 @@ img{max-width:100%;height:auto}
 pre{overflow-x:auto;background:#f5f5f5;padding:16px}
 </style>
 </head>
-<body>
+<body><div class="archive-page-nav" style="max-width:760px;margin:0 auto;padding:16px 20px 0;font-size:.82em;color:#6b6b6b;display:flex;flex-wrap:wrap;gap:4px 16px;justify-content:space-between;align-items:baseline"><span class="archive-links"><a href="reader.html">English</a> · <a href="https://blog.palantir.com/auditing-with-osquery-part-one-introduction-to-the-linux-audit-framework-217967cec406" rel="noopener noreferrer" target="_blank">查看原文 ↗</a></span></div>
 <article>
 <h1>使用 osquery 审计：第一部分 — Linux 审计框架入门</h1>
-<p><img alt="Palantir" src="https://miro.medium.com/v2/resize:fill:32:32/1*yFp1VmXHPcrYrYrDNlD_7A.png" /></p>
-<p>Palantir<br />
+<p><img alt="Palantir" src="https://miro.medium.com/v2/resize:fill:32:32/1*yFp1VmXHPcrYrYrDNlD_7A.png"/></p>
+<p>Palantir<br/>
 关注</p>
 <p>8 分钟阅读 · 2018年12月14日</p>
 <p>116</p>
-<p><img alt="image" src="https://miro.medium.com/v2/resize:fit:700/1*nfA3zFuZreQwMuIsip8f8g.png" /></p>
+<p><img alt="image" src="https://miro.medium.com/v2/resize:fit:700/1*nfA3zFuZreQwMuIsip8f8g.png"/></p>
 <p>在《osquery 跨企业部署》一文中，我们报告了在大型环境中部署 osquery 的宏观概述，但仅简略提及了实现细节。这篇博文是一个分为两部分的系列文章中的第一篇，我们将深入探讨 osquery 的审计功能。本文通过扩展 Linux 审计框架的基本概念来奠定基础。《第二部分》重点介绍具体的 osquery 配置和实现步骤。</p>
 <p>osquery 最强大的功能之一是能够记录进程执行和网络连接。在 osquery 的术语中，这些功能通常被称为进程审计和套接字审计。然而，我们观察到许多人在没有完全理解底层机制和性能影响的情况下就尝试启用这些功能。如果不深入了解 osquery 的审计功能是如何运作的，用户可能会遇到性能问题、资源冲突和故障排除的烦恼。此外，配置不当的审计可能会导致数据不完整，从而降低检测和告警程序的有效性。</p>
 <p>本文将描述审计在底层的运作方式，并提供关于如何实现和微调审计配置的实用指导。</p>
@@ -60,7 +61,7 @@ pre{overflow-x:auto;background:#f5f5f5;padding:16px}
 <p>前两条规则是控制规则。它们通过删除任何预先存在的规则并设置缓冲区积压大小来修改审计的核心功能。接下来的三条规则是系统调用规则，它们告诉审计子系统<strong>始终</strong>监视此系统调用，并在系统调用<strong>退出</strong>时执行。系统调用规则的语法是：</p>
 <pre><code>auditctl -a action,filter -S system_call -F field=value -k key_name`
 </code></pre>
-<p>系统调用通常是用户态程序与操作系统内核通信的方式。您在上图中看到的系统调用规则是启用进程和套接字审计时由 osquery 加载的规则。<br />
+<p>系统调用通常是用户态程序与操作系统内核通信的方式。您在上图中看到的系统调用规则是启用进程和套接字审计时由 osquery 加载的规则。<br/>
 要启用进程事件，会记录 execve() 系统调用：</p>
 <ul>
 <li><strong>execve()</strong> — 执行程序</li>
@@ -73,8 +74,8 @@ pre{overflow-x:auto;background:#f5f5f5;padding:16px}
 <p>需要注意的是，上面列出的三个系统调用并不能涵盖系统上所有可能的进程和网络活动。此外，osquery 不支持处理所有可能的系统调用。例如，进程的派生和克隆不会被 osquery 记录，因为这些操作使用 fork() 和 clone() 系统调用，而 osquery 无法原生解析它们。此外，如 osquery 的 #5084 问题所述，目前也不支持传入的网络连接和非阻塞套接字上的连接。</p>
 <p>要确定特定程序发出哪些系统调用，您可以使用 <code>strace</code>：</p>
 <pre><code># strace curl google.com 2&gt;&amp;1 | egrep 'execve|bind|connect'
-execve(&quot;/bin/curl&quot;, [&quot;curl&quot;, &quot;google.com&quot;], [/* 22 vars */]) = 0
-connect(3, {sa_family=AF_INET, sin_port=htons(80), sin_addr=inet_addr(&quot;216.58.194.174&quot;)}, 16) = -1 EINPROGRESS (Operation now in progress)
+execve("/bin/curl", ["curl", "google.com"], [/* 22 vars */]) = 0
+connect(3, {sa_family=AF_INET, sin_port=htons(80), sin_addr=inet_addr("216.58.194.174")}, 16) = -1 EINPROGRESS (Operation now in progress)
 </code></pre>
 <h2>使用 auditctl 配置审计参数</h2>
 <p>要从命令行更改审计的核心功能，您可以使用 <code>auditctl</code>。</p>
@@ -98,7 +99,7 @@ backlog 0
 <p>速率和积压限制很重要，需要理解，因为它们控制了审计将如何丢弃事件。在大多数情况下，审计<strong>不</strong>应被视为一种无损解决方案。随着审计事件的生成，它们将被存储在缓冲区中，并根据速率和积压限制进行评估。积压限制实际上是缓冲区在任何给定时间点保存的事件数量，而 auditd/osquery 从该缓冲区中提取事件。如果审计消费者清空缓冲区的速度跟不上缓冲区填满的速度，审计将直接丢弃任何无法放入缓冲区的事件。丢弃的事件数量将显示在“lost”行中。此外，速率限制设置了每秒允许的事件数。超过该阈值的任何事件都将被丢弃。如果超过速率和积压限制，都会将失败标志设置为“1”。</p>
 <h2>基本审计架构</h2>
 <p>也许理解审计最有用的可视化资源是来自 Slack 的《大规模系统调用审计》博文中的图表：</p>
-<p><img alt="image" src="https://miro.medium.com/v2/resize:fit:700/1*9YkT4oBcWf78_DwVQeUF5A.png" /></p>
+<p><img alt="image" src="https://miro.medium.com/v2/resize:fit:700/1*9YkT4oBcWf78_DwVQeUF5A.png"/></p>
 <p>图片致谢：《大规模系统调用审计》（Slack 工程博客）</p>
 <p>在此图中，您可以想象“go-audit”节点可与 auditd 和 osquery 互换。当软件运行时，它（通常）会生成系统调用。启用审计后，这些系统调用将由内核评估，并与已加载的任何审计规则进行比较。如果要根据配置的规则集生成审计事件，则该事件将被发送到审计 netlink 套接字，在那里诸如 auditd、osquery 或 go-audit 之类的用户态进程会监听并消费审计事件。</p>
 <p>osquery 文档特别提到不要一次运行多个审计消费者：</p>
@@ -123,19 +124,19 @@ backlog 0
 <p><a href="#">订阅</a></p>
 <p>记住我以便更快登录</p>
 <p><strong>auditd</strong></p>
-<pre><code>type=SYSCALL msg=audit(1521667806.157:217090): arch=c000003e syscall=59 success=yes exit=0 a0=fbb6c0 a1=fbb760 a2=fb55c0 a3=7ffe4ead6520 items=2 ppid=2000 pid=42971 auid=890466808 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=pts0 ses=26 comm=&quot;curl&quot; exe=&quot;/usr/bin/curl&quot; subj=unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023 key=(null)
-type=EXECVE msg=audit(1521667806.157:217090): argc=2 a0=&quot;curl&quot; a1=&quot;google.com&quot;
-type=CWD msg=audit(1521667806.157:217090):  cwd=&quot;/etc/audit/rules.d&quot;
-type=PATH msg=audit(1521667806.157:217090): item=0 name=&quot;/bin/curl&quot; inode=306502 dev=fd:01 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=unconfined_u:object_r:bin_t:s0 objtype=NORMAL
-type=PATH msg=audit(1521667806.157:217090): item=1 name=&quot;/lib64/ld-linux-x86-64.so.2&quot; inode=8485228 dev=fd:01 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=unconfined_u:object_r:ld_so_t:s0 objtype=NORMAL
+<pre><code>type=SYSCALL msg=audit(1521667806.157:217090): arch=c000003e syscall=59 success=yes exit=0 a0=fbb6c0 a1=fbb760 a2=fb55c0 a3=7ffe4ead6520 items=2 ppid=2000 pid=42971 auid=890466808 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=pts0 ses=26 comm="curl" exe="/usr/bin/curl" subj=unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023 key=(null)
+type=EXECVE msg=audit(1521667806.157:217090): argc=2 a0="curl" a1="google.com"
+type=CWD msg=audit(1521667806.157:217090):  cwd="/etc/audit/rules.d"
+type=PATH msg=audit(1521667806.157:217090): item=0 name="/bin/curl" inode=306502 dev=fd:01 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=unconfined_u:object_r:bin_t:s0 objtype=NORMAL
+type=PATH msg=audit(1521667806.157:217090): item=1 name="/lib64/ld-linux-x86-64.so.2" inode=8485228 dev=fd:01 mode=0100755 ouid=0 ogid=0 rdev=00:00 obj=unconfined_u:object_r:ld_so_t:s0 objtype=NORMAL
 type=PROCTITLE msg=audit(1521667806.157:217090): proctitle=6375726C00676F6F676C652E636F6D
-type=SYSCALL msg=audit(1521667806.163:217091): arch=c000003e syscall=42 success=no exit=-2 a0=3 a1=7f1c7f451610 a2=6e a3=7f1c7f451b20 items=1 ppid=2000 pid=42971 auid=890466808 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=pts0 ses=26 comm=&quot;curl&quot; exe=&quot;/usr/bin/curl&quot; subj=unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023 key=(null)
+type=SYSCALL msg=audit(1521667806.163:217091): arch=c000003e syscall=42 success=no exit=-2 a0=3 a1=7f1c7f451610 a2=6e a3=7f1c7f451b20 items=1 ppid=2000 pid=42971 auid=890466808 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=pts0 ses=26 comm="curl" exe="/usr/bin/curl" subj=unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023 key=(null)
 type=SOCKADDR msg=audit(1521667806.163:217091): saddr=01002F7661722F72756E2F6E7363642F736F636B657400000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
 </code></pre>
 <p><strong>osqueryi</strong></p>
-<p><img alt="image" src="https://miro.medium.com/v2/resize:fit:700/1*9cFKME1PnefAevkCo4UqxA.png" /></p>
+<p><img alt="image" src="https://miro.medium.com/v2/resize:fit:700/1*9cFKME1PnefAevkCo4UqxA.png"/></p>
 <p><strong>osqueryd</strong></p>
-<p><img alt="image" src="https://miro.medium.com/v2/resize:fit:700/1*NtskPO6NKo0n7bNIIz2CQw.png" /></p>
+<p><img alt="image" src="https://miro.medium.com/v2/resize:fit:700/1*NtskPO6NKo0n7bNIIz2CQw.png"/></p>
 <p>根据我们的经验，使用 osquery 提供的干净且可定制的 JSON 输出格式，远比使用其他审计解决方案提供的输出要好得多。在输出中添加或删除列，就像对进程或套接字事件表的 SQL 查询进行一行修改一样简单。</p>
 <p>然而，没有完美的解决方案，在考虑将 osquery 作为审计消费者时，有一些注意事项需要牢记：</p>
 <ul>

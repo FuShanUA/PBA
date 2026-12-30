@@ -56,8 +56,15 @@ def humanize(segment):
 
 
 def path_segments(article):
-    path = article.get("u", "").replace("https://www.palantir.com", "")
-    return [part for part in path.replace("/docs/", "").strip("/").split("/") if part]
+    """Path parts below the host, with the docs product prefix removed.
+
+    Shared with the website and blog listings, whose URLs have other hosts.
+    """
+    path = re.sub(r"^https?://[^/]+", "", article.get("u", ""))
+    parts = [part for part in path.strip("/").split("/") if part]
+    if parts and parts[0] == "docs":
+        parts = parts[1:]
+    return parts
 
 
 def section_qualifier(article, raw_titles, counts):

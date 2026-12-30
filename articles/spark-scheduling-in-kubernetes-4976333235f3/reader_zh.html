@@ -1,8 +1,9 @@
 <!DOCTYPE html>
+
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"/>
+<meta content="width=device-width,initial-scale=1" name="viewport"/>
 <title>Kubernetes 中的 Spark 调度</title>
 <style>
 body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:680px;margin:0 auto;padding:40px 20px;line-height:1.7;color:#242424}
@@ -11,7 +12,7 @@ img{max-width:100%;height:auto}
 pre{overflow-x:auto;background:#f5f5f5;padding:16px}
 </style>
 </head>
-<body>
+<body><div class="archive-page-nav" style="max-width:760px;margin:0 auto;padding:16px 20px 0;font-size:.82em;color:#6b6b6b;display:flex;flex-wrap:wrap;gap:4px 16px;justify-content:space-between;align-items:baseline"><span class="archive-links"><a href="reader.html">English</a> · <a href="https://blog.palantir.com/spark-scheduling-in-kubernetes-4976333235f3" rel="noopener noreferrer" target="_blank">查看原文 ↗</a></span></div>
 <article><h1>Kubernetes 中的 Spark 调度</h1>
 <p><em>编者按：这是我们在博客上关于 Rubix 系列文章的第二篇，该系列讲述了我们围绕 Kubernetes 重建云架构的实践。</em></p>
 <p>2018 年，随着在生产环境中快速扩大 Kubernetes 上 Spark 的使用规模，我们通过调度器扩展程序扩展了 Kubernetes，以增加对批处理作业调度的支持。具体而言，我们旨在缓解集群超载时部分调度引发的问题。这篇博文将介绍我们开源的 k8s-spark-scheduler 扩展程序，解释其工作原理，并分享我们在 Palantir 生产环境中运行该程序所取得的成效。</p>
@@ -21,13 +22,13 @@ pre{overflow-x:auto;background:#f5f5f5;padding:16px}
 <h2>Kubernetes 上的 Spark</h2>
 <p>Kubernetes 中的对象（如 Pod 或服务）是通过 Kubernetes API 声明期望的对象状态来创建的。Kubernetes 控制器会持续观察期望状态与实际状态之间的差异，并采取措施以达到期望状态，例如，在具有空闲计算资源的机器上启动新的 Pod。</p>
 <p>Spark 应用由单个驱动程序进程（即“主节点”）和数量可变的执行器（即“工作节点”）组成。在 Kubernetes 上执行时，驱动程序和执行器都作为独立的 Pod 运行，其启动分为两步：首先，Spark 客户端启动驱动程序 Pod，然后驱动程序 Pod 自行启动执行器 Pod。</p>
-<p><img alt="Press enter or click to view image in full size" src="https://miro.medium.com/v2/resize:fit:700/1*89yppFKczjGPZPDTLKVMDA.jpeg" /></p>
+<p><img alt="Press enter or click to view image in full size" src="https://miro.medium.com/v2/resize:fit:700/1*89yppFKczjGPZPDTLKVMDA.jpeg"/></p>
 <p>这种设计的优点在于驱动程序自身负责管理其执行器，例如用于动态扩容集群。<strong>然而，这一设计决策有一个致命缺点：在驱动程序成功启动之后，调度器才知道驱动程序需要多少个执行器。</strong>在资源充足的集群中这不成问题，但当集群相对于 Spark 提交量而言“太小”时，客户端理论上可能会用驱动程序占满集群。在这种情况下，没有任何驱动程序能够获取执行器，因此无法完成任何工作。在实践中，我们观察到了该问题的一个更局部化的版本：偶尔会有不走运的应用面临执行器匮乏，导致不可预测的性能下降。</p>
 <p>此外，由于不同 Spark 应用的 Pod 是以（相对）任意的顺序单独调度的，小应用可能会插队到大应用之前。这导致较大、较昂贵的工作负载出现更高的资源饥饿率，进而引发性能下降甚至失败。让我们看一个简单的例子：</p>
-<p><img alt="Press enter or click to view image in full size" src="https://miro.medium.com/v2/resize:fit:700/1*m_GGPHGN4nY4GuclwIzmTA.jpeg" /></p>
+<p><img alt="Press enter or click to view image in full size" src="https://miro.medium.com/v2/resize:fit:700/1*m_GGPHGN4nY4GuclwIzmTA.jpeg"/></p>
 <p><em>示例：将启动两个应用，A（蓝色）和 B（粉色）。注意，不同应用的驱动程序和执行器的 Pod 可能以任意顺序出现，例如，执行器 A.3 出现在驱动程序 B 之后。假设集群有足够的空闲资源来启动驱动程序 A、执行器 A.1 和 A.2 以及驱动程序 B 的 Pod。此时，集群可能没有足够的资源来启动开销较大的执行器 A.3，但有足够的资源来启动开销较小的执行器 B.1。因此，开销较小的应用 B 成功启动，而开销较大的应用 A 仍在等待执行器 A.3 才能继续执行。</em></p>
 <p><strong>成组调度。</strong> 对 Spark 应用而言，更理想的行为是成组调度。我们希望按应用而非逐个 Pod 进行调度：</p>
-<p><img alt="Press enter or click to view image in full size" src="https://miro.medium.com/v2/resize:fit:700/1*hd1kCrZkk2i_ex0UsdhK1w.jpeg" /></p>
+<p><img alt="Press enter or click to view image in full size" src="https://miro.medium.com/v2/resize:fit:700/1*hd1kCrZkk2i_ex0UsdhK1w.jpeg"/></p>
 <p><em>示例：使用与上述相同的示例，成组调度的目标是在 B 的任何 Pod 之前调度 A 的所有 Pod，或者反之亦然。注意，根据集群中的可用资源，这种策略可能意味着在给定的调度周期内不会启动任何新的 Pod，即使集群有资源可供其中部分 Pod 使用。在这里，调度器绝不能在 A.3 启动之前启动 B 的驱动程序或执行器 B.1。</em></p>
 <p><strong>先进先出。</strong> 成组调度确保 Kubernetes 永远不会启动不完整的应用。然而，仅靠成组调度本身并不能解决资源饥饿问题。例如，如果调度器在少量资源可用时持续启动小应用，较大的应用可能永远得不到调度。在本文中，我们讨论解决资源饥饿问题的一种简单方案：按应用提交的顺序进行调度，即 FIFO 顺序。在上面的例子中，我们先启动应用 A 再启动应用 B，因为驱动程序 A 的提交时间早于驱动程序 B。</p>
 <h2>Kubernetes 中的 FIFO 成组调度</h2>
@@ -52,7 +53,7 @@ shouldScheduleExecutor(pod p):
 <p>为了调度驱动程序 Pod，我们会检查集群当前是否有足够的空闲 CPU 和内存资源来启动驱动程序及其所有必需的执行器。如果条件满足，我们就启动该驱动程序，并为每个执行器创建一个自定义的资源预约对象。这个预约对象会在 <code>shouldScheduleExecutor</code> 中决定是否调度某个执行器 Pod 时被消耗：我们只启动那些其驱动程序先前已被启动的执行器。这两个过滤器共同实现了 Spark 驱动程序和执行器 Pod 的成组调度。</p>
 <p>为了实现 FIFO 调度，我们在 <code>shouldScheduleDriver</code> 中增加了一个条件：只有当所有先前提交的驱动程序都已启动，或者集群有足够资源立即启动所有这些驱动程序及其执行器时，我们才启动当前驱动程序。这意味着驱动程序的调度可能会乱序，但前提是我们能保证所有先前提交的驱动程序都能立即启动。这种对“纯 FIFO”的轻微偏离是一种性能优化，它避免了冗余的空调度循环。</p>
 <p>下图描绘了整个事件序列：</p>
-<p><img alt="Press enter or click to view image in full size" src="https://miro.medium.com/v2/resize:fit:700/1*DHTP2GxO5Wqkm_ht5_QPHw.jpeg" /></p>
+<p><img alt="Press enter or click to view image in full size" src="https://miro.medium.com/v2/resize:fit:700/1*DHTP2GxO5Wqkm_ht5_QPHw.jpeg"/></p>
 <h2>集群自动扩缩容</h2>
 <p>现有的自动扩缩容服务（如 Atlassian 的 Escalator 和 Kubernetes Autoscaler）使用 Pod 资源请求来推断目标集群容量。对于 Spark 应用，这种模型会带来显著的扩容延迟，因为在驱动程序声明执行器之前，执行器 Pod 是不存在的。为了解决这个问题，当集群太小而无法调度某个 Spark 应用时，我们会创建自定义的资源需求对象；在上面的伪代码中，这些对象是在 <code>shouldScheduleDriver</code> 的 <code>false</code> 分支中创建的，即恰好发生在集群对驱动程序及其执行器容量不足的情况下。我们运行了一个名为 Scaler 的自定义自动扩缩容控制器，它会处理这些需求对象并相应地调整集群规模。</p>
 <h2>总结与展望</h2>

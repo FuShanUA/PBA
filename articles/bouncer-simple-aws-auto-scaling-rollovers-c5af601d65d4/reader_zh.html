@@ -1,8 +1,9 @@
 <!DOCTYPE html>
+
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"/>
+<meta content="width=device-width,initial-scale=1" name="viewport"/>
 <title>Bouncer：简单的 AWS 自动伸缩滚动更新</title>
 <style>
 body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:680px;margin:0 auto;padding:40px 20px;line-height:1.7;color:#242424}
@@ -11,11 +12,11 @@ img{max-width:100%;height:auto}
 pre{overflow-x:auto;background:#f5f5f5;padding:16px}
 </style>
 </head>
-<body>
+<body><div class="archive-page-nav" style="max-width:760px;margin:0 auto;padding:16px 20px 0;font-size:.82em;color:#6b6b6b;display:flex;flex-wrap:wrap;gap:4px 16px;justify-content:space-between;align-items:baseline"><span class="archive-links"><a href="reader.html">English</a> · <a href="https://blog.palantir.com/bouncer-simple-aws-auto-scaling-rollovers-c5af601d65d4" rel="noopener noreferrer" target="_blank">查看原文 ↗</a></span></div>
 <article><p>Bouncer：简单的 AWS 自动伸缩组轮转</p>
-<p>8 分钟阅读<br />
+<p>8 分钟阅读<br/>
 2018年10月18日</p>
-<p><img alt="图片" src="https://miro.medium.com/v2/resize:fit:700/1*YPnaYP1zP_yJkJFh4p2Dow.png" /></p>
+<p><img alt="图片" src="https://miro.medium.com/v2/resize:fit:700/1*YPnaYP1zP_yJkJFh4p2Dow.png"/></p>
 <p>我们开发了 bouncer，旨在让 AWS 自动伸缩组（ASG）的运维变得更轻松。它会循环替换运行中的实例，确保它们与启动配置中定义的内容保持一致。自动伸缩组不仅可用于应对负载变化，还能有效提升系统可靠性。AWS 并未提供循环替换自动伸缩组的内置方法，除非使用 AWS CloudFormation，但对于许多环境而言，这并非一个足够健壮的工具。这导致向 ASG 部署新启动配置的过程既耗时又枯燥。bouncer 应运而生：它能够自动用新实例替换自动伸缩组中的所有实例。一个简单的 bouncer 调用如下所示：</p>
 <pre><code>bouncer serial -a &lt;asg-name&gt;:&lt;desired-capacity&gt;
 </code></pre>
@@ -43,12 +44,12 @@ pre{overflow-x:auto;background:#f5f5f5;padding:16px}
 <h3>规模化应用</h3>
 <p>在 Palantir，我们在数千台主机上运行来自不同数据源的数百个服务。它们拥有各种不同的配置方法、文件系统布局和生命周期管理方式。手动管理所有这些配置是不切实际的，因此作为一家公司，我们已标准化使用 Terraform 和 Terraform Enterprise 作为基础设施的 CI/CD 工具。虽然 Terraform 可以管理和自动化更新我们所有服务的启动配置，但它并没有内置循环替换 AWS 自动伸缩组的机制。</p>
 <p>在 bouncer 出现之前，服务数据主人有各自的轮转方法，通常是按需循环替换节点的一次性脚本。我们希望将推出过程整合到 Terraform CI/CD 流水线中。解决方案是让 Terraform 在执行 apply 的过程中调用 bouncer 来执行轮转：</p>
-<pre><code>resource &quot;null_resource&quot; &quot;instance_bouncer&quot; {
+<pre><code>resource "null_resource" "instance_bouncer" {
   triggers {
-    lc_change = &quot;${aws_autoscaling_group.service.launch_configuration}&quot;
+    lc_change = "${aws_autoscaling_group.service.launch_configuration}"
   }
-  provisioner &quot;local-exec&quot; {
-    command = &quot;./bouncerw serial -a '${aws_autoscaling_group.service.name}:${aws_autoscaling_group.service.desired_capacity}'&quot;
+  provisioner "local-exec" {
+    command = "./bouncerw serial -a '${aws_autoscaling_group.service.name}:${aws_autoscaling_group.service.desired_capacity}'"
   }
 }
 </code></pre>
@@ -61,41 +62,41 @@ pre{overflow-x:auto;background:#f5f5f5;padding:16px}
 </ul>
 <p>通过在 Terraform apply 的过程中循环替换节点，声明状态（代码）与部署状态之间形成了更紧密的闭环。如果节点在代码带外进行轮转，Terraform 代码与实际部署内容之间的差距就会扩大。</p>
 <p><strong>排序。</strong> 有时服务包含许多组件，需要按特定顺序进行轮转。Terraform 旨在理解资源依赖关系并按正确顺序解析它们。我们通过 <code>null_resource</code> 对 bouncer 的调用使我们能够将顺序代码化。以 hashistack（一个 Consul、Vault 和 Nomad 集群）为例。Consul 和 Vault 服务器需要串行轮转以维持法定人数。然而，Nomad 工作节点可以使用金丝雀策略进行轮转：</p>
-<pre><code>resource &quot;null_resource&quot; &quot;consul_server_bouncer&quot; {
+<pre><code>resource "null_resource" "consul_server_bouncer" {
   # Changes to any instance of the cluster requires re-provisioning
   triggers {
-    lc_change = &quot;${join(&quot;,&quot;, aws_autoscaling_group.consul_server.*.launch_configuration)}&quot;
+    lc_change = "${join(",", aws_autoscaling_group.consul_server.*.launch_configuration)}"
   }
-  provisioner &quot;local-exec&quot; {
+  provisioner "local-exec" {
     # Redeploy all nodes in these ASGs
-    command = &quot;./bouncerw serial -a '${join(&quot;,&quot;, aws_autoscaling_group.consul_server.*.name)}'&quot;
+    command = "./bouncerw serial -a '${join(",", aws_autoscaling_group.consul_server.*.name)}'"
   }
 }
-resource &quot;null_resource&quot; &quot;vault_server_bouncer&quot; {
+resource "null_resource" "vault_server_bouncer" {
   # Changes to any instance of the cluster requires re-provisioning
   triggers {
-    lc_change = &quot;${join(&quot;,&quot;, aws_autoscaling_group.vault_server_individual.*.launch_configuration)}&quot;
+    lc_change = "${join(",", aws_autoscaling_group.vault_server_individual.*.launch_configuration)}"
   }
-  provisioner &quot;local-exec&quot; {
+  provisioner "local-exec" {
     # Redeploy all nodes in these ASGs
-    command = &quot;./bouncerw serial -a '${join(&quot;,&quot;, aws_autoscaling_group.vault_server_individual.*.name)}' -p '${join(&quot;,&quot;, formatlist(&quot;./%s/vault-step-down.sh %s %s.%s&quot;, path.module, aws_autoscaling_group.vault_server_individual.*.name, var.vault_dns_name, var.zone_name))}'&quot;
+    command = "./bouncerw serial -a '${join(",", aws_autoscaling_group.vault_server_individual.*.name)}' -p '${join(",", formatlist("./%s/vault-step-down.sh %s %s.%s", path.module, aws_autoscaling_group.vault_server_individual.*.name, var.vault_dns_name, var.zone_name))}'"
   }
   depends_on = [
-    &quot;null_resource.consul_server_bouncer&quot;,
+    "null_resource.consul_server_bouncer",
   ]
 }
-resource &quot;null_resource&quot; &quot;nomad_worker_bouncer&quot; {
+resource "null_resource" "nomad_worker_bouncer" {
   # Changes to any instance of the cluster requires re-provisioning
   triggers {
-    lc_change = &quot;${aws_autoscaling_group.nomad_worker.launch_configuration}&quot;
+    lc_change = "${aws_autoscaling_group.nomad_worker.launch_configuration}"
   }
-  provisioner &quot;local-exec&quot; {
+  provisioner "local-exec" {
     # Bounce all nodes in this ASG using the canary method
-    command = &quot;./bouncerw canary -a '${aws_autoscaling_group.nomad_worker.name}:${var.worker_count}'&quot;
+    command = "./bouncerw canary -a '${aws_autoscaling_group.nomad_worker.name}:${var.worker_count}'"
   }
   depends_on = [
-    &quot;null_resource.consul_server_bouncer&quot;,
-    &quot;null_resource.vault_server_bouncer&quot;,
+    "null_resource.consul_server_bouncer",
+    "null_resource.vault_server_bouncer",
   ]
 }
 </code></pre>
@@ -124,7 +125,7 @@ done
 <h2>在您的收件箱中获取 Palantir 的故事</h2>
 <p>免费加入 Medium 以获取此作者的更新。</p>
 <p>[输入您的电子邮件]</p>
-<p>订阅<br />
+<p>订阅<br/>
 订阅</p>
 <p>记住我以便更快登录</p>
 <p>—</p>

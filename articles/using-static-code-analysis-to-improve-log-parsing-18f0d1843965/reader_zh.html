@@ -1,8 +1,9 @@
 <!DOCTYPE html>
+
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"/>
+<meta content="width=device-width,initial-scale=1" name="viewport"/>
 <title>使用静态代码分析改进日志解析</title>
 <style>
 body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:680px;margin:0 auto;padding:40px 20px;line-height:1.7;color:#242424}
@@ -11,32 +12,32 @@ img{max-width:100%;height:auto}
 pre{overflow-x:auto;background:#f5f5f5;padding:16px}
 </style>
 </head>
-<body>
+<body><div class="archive-page-nav" style="max-width:760px;margin:0 auto;padding:16px 20px 0;font-size:.82em;color:#6b6b6b;display:flex;flex-wrap:wrap;gap:4px 16px;justify-content:space-between;align-items:baseline"><span class="archive-links"><a href="reader.html">English</a> · <a href="https://blog.palantir.com/using-static-code-analysis-to-improve-log-parsing-18f0d1843965" rel="noopener noreferrer" target="_blank">查看原文 ↗</a></span></div>
 <article><h1>使用静态代码分析改进日志解析</h1>
 <h2>引言</h2>
 <p>Palantir 在支持远程调试工作流方面投入了大量资源，这些工作流由我们的日志和遥测基础设施提供支持。有时我们需要调查所运行的第三方软件的问题，因此非常关注如何捕获这些组件的日志和指标。通过结合正则表达式和静态代码分析，我们成功地从这些原本非结构化的日志中提取出了结构化信息。这篇博文将概述我们的具体做法。</p>
-<p><img alt="图片描述" src="https://miro.medium.com/v2/resize:fit:700/1*I--qIniuZGpzHdnhOiN6VQ.png" /></p>
+<p><img alt="图片描述" src="https://miro.medium.com/v2/resize:fit:700/1*I--qIniuZGpzHdnhOiN6VQ.png"/></p>
 <h2>我们的日志与遥测基础设施</h2>
 <p>Palantir 的产品 Gotham 和 Foundry 的后端与前端组件均以结构化的 JSON 格式（而非非结构化文本）输出日志和指标信息。这些结构化的日志行如下所示：</p>
 <pre><code>{
-  &quot;type&quot;: &quot;service.1,
-  &quot;message&quot;: &quot;Accessing dataset.&quot;,
-  &quot;level&quot;: &quot;DEBUG&quot;,
-  &quot;params&quot;: {
-    &quot;dataset&quot;: &quot;my-dataset&quot;,
+  "type": "service.1,
+  "message": "Accessing dataset.",
+  "level": "DEBUG",
+  "params": {
+    "dataset": "my-dataset",
   },
-  &quot;time&quot;: &quot;2019-07-28T09:31:04.46165-07:00&quot;
+  "time": "2019-07-28T09:31:04.46165-07:00"
 }
 </code></pre>
 <p>需要注意的是，这些结构化日志避免了一种常见的日志记录做法，即通过字符串格式化将参数插入日志消息中从而生成可变消息。具有已知模式的结构化日志有助于对日志信息进行索引、搜索和分析。例如，我们可以针对日志数据库运行查询，统计特定日志条目的出现次数：</p>
 <pre><code>SELECT *
 FROM service.1-logs 
-WHERE message = &quot;Accessing dataset.&quot;
+WHERE message = "Accessing dataset."
 </code></pre>
 <p>结构化日志还允许执行更复杂的查询，例如对日志中的特定字段进行聚合。日志聚合提供了一种层层递进的调试方法。例如，如果我们按 <code>params.dataset</code> 字段对查询结果进行分组，或许能发现一些问题：</p>
 <pre><code>SELECT COUNT(*)
 from service.1-logs
-WHERE message = &quot;Accessing dataset.&quot;
+WHERE message = "Accessing dataset."
 GROUP BY params.dataset
 </code></pre>
 <p>（旁注：我们在查询这些日志时实际上并不使用 SQL，但此处因其在业内广为人知而用作示例。）该查询的结果可能会揭示某个数据集周围的异常行为，从而为我们提供下一步排查的线索。这种日志查询的灵活性极大地提升了产品团队对其软件的运维负责能力，并使得支持在所有部署位置（通常是数百个安装点）的产品对于小型团队来说也变得切实可行。然而，这里存在一个覆盖盲区——对于那些不按我们预期格式输出日志的开源软件，我们该如何提供支持和调试？</p>
@@ -52,8 +53,8 @@ GROUP BY params.dataset
 <p>这两种方法都既缓慢又容易出错。因此，我们开始寻找一种能够提升编写更实用 planer 配置的速度和准确性的方法。</p>
 <h2>以编程方式生成 planer 配置</h2>
 <p>Rubix 团队部署和支持的大多数第三方软件都是用 Golang 编写的。Golang 的标准库包含了 <code>go/ast</code> 包，它使使用者能够读取并遍历 go 包的抽象语法树（AST）——<strong>任何</strong> go 包都可以。go AST 中的每个节点都有一个具体的类型。Golang 中的日志记录调用（或者更广泛地说，所有方法调用）都表现为这些具体类型之一：<code>*ast.CallExpr</code>（CallExpr 是调用表达式的简称）。对于 etcd 代码库，这些日志记录调用表达式如下所示：</p>
-<pre><code>plog.Printf(&quot;finished scheduled compaction at %d (took %v)&quot;, compactMainRev, time.Since(totalStart))
-plog.Warningf(&quot;%srequest %q with result %q took too long (%v) to execute&quot;, prefix, reqStringer.String(), result, d)
+<pre><code>plog.Printf("finished scheduled compaction at %d (took %v)", compactMainRev, time.Since(totalStart))
+plog.Warningf("%srequest %q with result %q took too long (%v) to execute", prefix, reqStringer.String(), result, d)
 </code></pre>
 <p>利用这些日志记录调用表达式的已知方法签名（与标准库的 <code>fmt.Printf</code> 方法相同），我们可以遍历代码库中每个包的 AST，当遇到我们识别为日志记录调用的调用表达式时，根据该调用表达式的参数构造一个正则表达式。其伪代码如下：</p>
 <pre><code>configure AST reader with a list of call expressions to match:
@@ -73,7 +74,7 @@ return proposedRegexes
 <p>一个从匹配的调用表达式构造正则表达式的简化版 Golang 示例（为简洁起见省略了类型断言和切片长度检查）如下所示：</p>
 <pre><code>func extractRegex(callExpr *ast.CallExpr) (*regexp.Regexp, []string, bool) {
   logArgs := callExpr.Args
-  message := strings.Trim(logArgs[0].(*ast.BasicLit).Value, &quot;\&quot;&quot;)
+  message := strings.Trim(logArgs[0].(*ast.BasicLit).Value, "\"")
   logParams := make([]string, 0, len(logArgs)-1)
   logFmtArgs := logArgs[1:]
   for i, logArg := range logFmtArgs {
@@ -93,18 +94,18 @@ func proposeRegex(message string, logParams []string) *regexp.Regexp {
   for i, param := range logParams {
     matchRange := fmtPlaceHolders[i]
     if currPos != matchRange[0] {
-      fmt.Sprintf(&quot;(?P&lt;%s&gt;%s)&quot;, fmt.Sprintf(&quot;message%d&quot;, messageIndex), utils.EscapeMessageSpecialChars(message[currPos:matchRange[0]]))
+      fmt.Sprintf("(?P&lt;%s&gt;%s)", fmt.Sprintf("message%d", messageIndex), utils.EscapeMessageSpecialChars(message[currPos:matchRange[0]]))
       proposedRegex += formattedMessageGroup
       messageIndex++
     }
     currPos = matchRange[1]
-    proposedRegex += fmt.Sprintf(&quot;(?P&lt;%s&gt;.+)&quot;, param)
+    proposedRegex += fmt.Sprintf("(?P&lt;%s&gt;.+)", param)
   }
   return regexp.MustCompile(proprosedRegex)
 }
 </code></pre>
 <p>这段代码会处理我们上面提到的 etcd 日志记录调用表达式：</p>
-<pre><code>plog.Printf(&quot;finished scheduled compaction at %d (took %v)&quot;, compactMainRev, time.Since(totalStart))
+<pre><code>plog.Printf("finished scheduled compaction at %d (took %v)", compactMainRev, time.Since(totalStart))
 </code></pre>
 <p>并返回以下正则表达式：</p>
 <pre><code>(?P&lt;message1&gt;finished scheduled compaction at )(?P&lt;compactmainrev&gt;.+)(?P&lt;message2&gt; \(took )(?P&lt;timesince&gt;.+)(?P&lt;message3&gt;\))$

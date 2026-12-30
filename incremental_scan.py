@@ -10,14 +10,14 @@ Usage:
   python3 incremental_scan.py --push       # auto git add, commit, push after update
 """
 
-import json, re, os, sys, time, hashlib, urllib.request, argparse, subprocess
+import fcntl, json, re, os, sys, time, hashlib, urllib.request, argparse, subprocess
 from datetime import datetime, timezone
 from urllib.parse import urljoin, urlparse
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ROOT)
 
-from scrapers.translate_parallel import translate_file
+from scrapers.translate_parallel import extract_article_content, translate_file
 from scrapers.website_taxonomy import should_exclude
 from tools.update_docs import fetch_sitemap as fetch_docs_sitemap
 from tools.update_docs import parse_sitemap as parse_docs_sitemap
@@ -67,6 +67,12 @@ def log(msg):
 
 # === BLOG SCANNER ===
 
+def medium_post_id(slug):
+    """Medium's stable post id, the trailing 12 hex characters of a slug."""
+    match = re.search(r"([0-9a-f]{12})$", slug or "")
+    return match.group(1) if match else None
+
+
 def scan_blog(dry_run=False):
     """Check blog.palantir.com for new articles via Medium RSS feed."""
     log('--- Scanning Blog (Medium RSS) ---')
@@ -74,6 +80,8 @@ def scan_blog(dry_run=False):
     with open(blog_json_path) as f:
         blog_data = json.load(f)
     existing_slugs = {a['s'] for a in blog_data['articles']}
+    existing_ids = {medium_post_id(a['s']) for a in blog_data['articles']}
+    existing_ids.discard(None)
 
     # Fetch RSS feed
     rss_url = 'https://blog.palantir.com/feed'
@@ -102,6 +110,13 @@ def scan_blog(dry_run=False):
         slug = path.rstrip("/").split("/")[-1]
         if not slug or slug in existing_slugs:
             continue
+        # Medium serves the same post under URL variants: a ﬁ ligature, or a
+        # line-break hyphen inside a word. The trailing post id is stable, so
+        # dedup on it instead of the slug and stop archiving the same post twice.
+        post_id = medium_post_id(slug)
+        if post_id and post_id in existing_ids:
+            log(f'  Already archived under a different URL variant: {slug}')
+            continue
         if title_m:
             title = title_m.group(1) or title_m.group(2) or ''
         date = ''
@@ -115,6 +130,8 @@ def scan_blog(dry_run=False):
             's': slug, 'u': url, 't': title, 'd': date,
             'source': 'blog'
         })
+        if post_id:
+            existing_ids.add(post_id)
         log(f'  NEW: {slug} ({date})')
 
     if not new_articles:
@@ -264,8 +281,27 @@ def scan_docs(dry_run=False):
 
 # === TRANSLATION ===
 
+def _translation_is_stale(source, slug, source_path, zh_path):
+    """Compare the translator's recorded source hash with the current article.
+
+    mtime is not usable here: a title repair rewrites the Chinese page after a
+    scrape, which would make an outdated body look current.
+    """
+    cache_path = os.path.join(ROOT, 'data', 'translation_cache', f'{source}-{slug}.json')
+    if not os.path.isfile(cache_path):
+        return os.path.getmtime(zh_path) < os.path.getmtime(source_path)
+    try:
+        with open(cache_path, encoding='utf-8') as f:
+            recorded = json.load(f).get('source_sha256')
+        with open(source_path, encoding='utf-8') as f:
+            content = extract_article_content(f.read()) or ''
+        return recorded != hashlib.sha256(content.encode('utf-8')).hexdigest()
+    except Exception:
+        return True
+
+
 def _translate_source_articles(source):
-    """Translate missing source pages with the shared GLM pipeline."""
+    """Translate missing or outdated source pages with the shared GLM pipeline."""
     source_json = os.path.join(ROOT, 'data', 'sources', f'{source}.json')
     with open(source_json, encoding='utf-8') as f:
         data = json.load(f)
@@ -284,10 +320,15 @@ def _translate_source_articles(source):
             zh_rel = source_rel.replace('page.html', 'page_zh.html')
         source_path = os.path.join(ROOT, source_rel)
         zh_path = os.path.join(ROOT, zh_rel)
-        if not os.path.isfile(source_path) or (
-            os.path.isfile(zh_path) and os.path.getsize(zh_path) > 200
-        ):
+        if not os.path.isfile(source_path):
             continue
+        if os.path.isfile(zh_path) and os.path.getsize(zh_path) > 200:
+            # A re-fetched English page leaves its old translation behind, so a
+            # missing-file check alone lets the Chinese version drift for months.
+            slug = article.get('s') or os.path.basename(os.path.dirname(source_path))
+            if not _translation_is_stale(source, slug, source_path, zh_path):
+                continue
+            log(f'  Refreshing stale translation for {source}: {article.get("s")}')
 
         slug = article.get('s') or os.path.basename(os.path.dirname(source_path))
         log(f'  Translating {source}: {slug}')
@@ -407,4 +448,14 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    # The scan writes the shared source indexes and can push; two overlapping
+    # runs would interleave those writes and the commit.
+    lock_path = os.path.join(ROOT, 'data', '.incremental_scan.lock')
+    os.makedirs(os.path.dirname(lock_path), exist_ok=True)
+    with open(lock_path, 'w') as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            log('Another incremental scan is already running; skipping this run.')
+            raise SystemExit(0)
+        main()

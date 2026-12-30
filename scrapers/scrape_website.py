@@ -3,8 +3,8 @@
 Uses manifest-based incremental scanning: only fetches new/changed pages.
 Excludes /blog/ and /docs/ (covered by other sources)."""
 
-import re, json, os, time, hashlib, sys
-from datetime import datetime, timezone
+import fcntl, re, json, os, time, hashlib, sys
+from datetime import datetime, timedelta, timezone
 from urllib.parse import urljoin, urlparse, unquote
 
 from bs4 import BeautifulSoup
@@ -27,6 +27,10 @@ SUMMARY_PATH = os.path.join(ROOT, "data", "website_update_summary.json")
 TITLE_ZH_PATH = os.path.join(ROOT, "data", "website_title_zh.json")
 BASE_URL = "https://www.palantir.com"
 CONTENT_HASH_VERSION = 2
+# Rolling re-check of already archived pages. A run only discovering new URLs
+# never notices edits to pages it already holds.
+REFRESH_MAX_AGE_DAYS = 7
+REFRESH_BATCH = 80
 
 SECTION_ROOTS = [
     "platforms", "offerings", "impact", "about", "pcl", "careers", "newsroom",
@@ -106,7 +110,10 @@ def discover_urls(page, deep=False):
 def wait_for_rendered_content(page):
     """Wait for Palantir's client-rendered pages to finish hydrating."""
     try:
-        page.wait_for_load_state("networkidle", timeout=15000)
+        # Analytics and long-poll requests keep these pages off "networkidle",
+        # so a long wait here mostly burns the timeout. The content check below
+        # is the real readiness signal.
+        page.wait_for_load_state("networkidle", timeout=5000)
     except Exception:
         pass
     try:
@@ -135,6 +142,11 @@ def extract_page_data(html, url):
     title_m = re.search(r'<title[^>]*>([^<]+)</title>', html, re.I)
     title = title_m.group(1).strip() if title_m else ""
     title = re.sub(r'\s*[\|–-]\s*Palantir.*$', '', title).strip()
+    # Upstream often sets <title> to a section name ("Partnerships", "Palantir
+    # News") shared by dozens of pages, while the h1 names the actual subject.
+    # Keep both: the title is usually the better label, the h1 breaks ties.
+    h1_m = re.search(r'<h1[^>]*>(.*?)</h1>', html, re.DOTALL | re.I)
+    h1 = " ".join(re.sub(r'<[^>]+>', ' ', h1_m.group(1)).split()) if h1_m else ""
     
     desc_m = re.search(r'<meta[^>]+name="description"[^>]+content="([^"]+)"', html, re.I)
     if not desc_m:
@@ -155,6 +167,7 @@ def extract_page_data(html, url):
 
     return {
         "title": title,
+        "h1": h1,
         "desc": desc,
         "thumb": thumb,
         "content_html": content_html,
@@ -308,6 +321,7 @@ def scrape_page(page, url, manifest):
     article = {
         "t": data["title"],
         "tt": data["title"],  # Will be translated later
+        "h1": data.get("h1", ""),
         "d": first_scanned[:10],
         "ud": now[:10],
         "pd": data["published_date"],
@@ -383,10 +397,31 @@ def main():
                     if (urlparse(url).path.strip("/").replace("/", "-") or "home")
                     not in known_slugs
                 )
-                skipped_existing = len(discovered) - len(check_urls)
+                # New pages alone leave the archive frozen: 470 of 533 pages had
+                # not been re-checked since July. Roll through the oldest-checked
+                # existing pages so every page is revisited on a bounded cycle.
+                stale = []
+                cutoff = datetime.now(timezone.utc) - timedelta(days=REFRESH_MAX_AGE_DAYS)
+                for slug, entry in manifest["entries"].items():
+                    if entry.get("status") != "ok" or not entry.get("url"):
+                        continue
+                    seen = entry.get("last_checked") or entry.get("first_scanned") or ""
+                    try:
+                        when = datetime.fromisoformat(seen)
+                    except ValueError:
+                        when = datetime.min.replace(tzinfo=timezone.utc)
+                    if when < cutoff:
+                        stale.append((when, entry["url"]))
+                stale.sort(key=lambda item: item[0])
+                recheck = [url for _, url in stale[:REFRESH_BATCH]]
+                check_urls = sorted(set(check_urls) | set(recheck))
+                skipped_existing = len(discovered) - len(
+                    [u for u in check_urls if u in set(discovered)]
+                )
                 print(
                     f"Skipping {skipped_existing} previously processed URLs; "
-                    "use --refresh-existing to recheck them",
+                    f"re-checking {len(recheck)} stale page(s); "
+                    "use --refresh-existing to recheck all",
                     flush=True,
                 )
 
@@ -594,6 +629,20 @@ def main():
     print(f"  New: {len(new_slugs)}, Changed: {len(changed_slugs)}, Skipped: {skip}, Errors: {err}")
     print(f"  Total website articles: {len(unique)}")
     print(f"  Saved to: {OUTPUT_PATH}")
+    # Upstream reuses section labels as <title>, so keep listings naming the page.
+    sys.path.insert(0, ROOT)
+    from tools.repair_website_titles import repair
+    repair(apply=True, quiet=True)
 
 if __name__ == "__main__":
-    main()
+    # A manual refresh and the scheduled run both rewrite content/website and
+    # the manifest, so only one may hold them at a time.
+    lock_path = os.path.join(ROOT, "data", ".website_update.lock")
+    os.makedirs(os.path.dirname(lock_path), exist_ok=True)
+    with open(lock_path, "w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print("Another website update is already running; skipping this run.", flush=True)
+            raise SystemExit(0)
+        main()

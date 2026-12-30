@@ -1,8 +1,9 @@
 <!DOCTYPE html>
+
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"/>
+<meta content="width=device-width,initial-scale=1" name="viewport"/>
 <title>基础设施即代码的 Active Directory</title>
 <style>
 body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:680px;margin:0 auto;padding:40px 20px;line-height:1.7;color:#242424}
@@ -11,10 +12,10 @@ img{max-width:100%;height:auto}
 pre{overflow-x:auto;background:#f5f5f5;padding:16px}
 </style>
 </head>
-<body>
+<body><div class="archive-page-nav" style="max-width:760px;margin:0 auto;padding:16px 20px 0;font-size:.82em;color:#6b6b6b;display:flex;flex-wrap:wrap;gap:4px 16px;justify-content:space-between;align-items:baseline"><span class="archive-links"><a href="reader.html">English</a> · <a href="https://blog.palantir.com/active-directory-as-code-e9666a2e548d" rel="noopener noreferrer" target="_blank">查看原文 ↗</a></span></div>
 <article>
 <h1>基础设施即代码的 Active Directory</h1>
-<p><img alt="Palantir" src="https://miro.medium.com/v2/resize:fill:32:32/1*yFp1VmXHPcrYrYrDNlD_7A.png" /></p>
+<p><img alt="Palantir" src="https://miro.medium.com/v2/resize:fill:32:32/1*yFp1VmXHPcrYrYrDNlD_7A.png"/></p>
 <p><a href="https://palantir.medium.com/?source=post_page---byline--e9666a2e548d---------------------------------------">Palantir</a></p>
 <p>关注</p>
 <p>9 分钟阅读 · 2018年12月7日</p>
@@ -22,7 +23,7 @@ pre{overflow-x:auto;background:#f5f5f5;padding:16px}
 <p>2</p>
 <p>分享</p>
 <p>聆听</p>
-<p><a href="https://miro.medium.com/v2/resize:fit:700/1*RXuLu0f3Y51JzZVr_hS6dg.png"><img alt="图片" src="https://miro.medium.com/v2/resize:fit:700/1*RXuLu0f3Y51JzZVr_hS6dg.png" /></a></p>
+<p><a href="https://miro.medium.com/v2/resize:fit:700/1*RXuLu0f3Y51JzZVr_hS6dg.png"><img alt="图片" src="https://miro.medium.com/v2/resize:fit:700/1*RXuLu0f3Y51JzZVr_hS6dg.png"/></a></p>
 <p>Windows 自动化过去常常困难重重，至少也算不上直截了当，主要表现为依赖疯狂右键的部署方式，而基于 API 的管理往往是被事后才想起来的补丁。但<em>时代正在变！</em>随着 DevOps 的兴起、Windows Server 2016 的发布以及 <a href="https://octoverse.github.com/projects#languages">PowerShell 生态的壮大</a>，<a href="https://github.com/Azure/azure-quickstart-templates">重新设计传统 Windows 基础设施的契机已经开启</a>。</p>
 <p>活动目录（AD）是较为普遍的基于 Windows 的系统之一，也是大多数企业环境的基石。对许多组织而言，它一直是在本地部署的。在 Palantir，我们 ❤️ 基础设施即代码（参见《堆栈溢出 Terraforming》和《门卫》），因此当受命在 AWS 中部署一套隔离、高可用且安全的 AD 基础设施时，我们开始探索如何将基础设施即代码实践应用于 AD。目标在于实现 AD 部署的自动化、可重复以及代码化配置。此外，我们希望将所有与补丁和配置管理相关的更新集成到 CI/CD 流水线中。</p>
 <p>本文将逐步介绍我们解决此问题的方法，概述整个部署过程，包括使用 Packer 构建 AD AMI、使用 Terraform 配置 AD 基础设施，以及在 Vault 中存储配置密钥。</p>
@@ -31,7 +32,7 @@ pre{overflow-x:auto;background:#f5f5f5;padding:16px}
 <p>我们的 AD 镜像是建立在标准 Windows 镜像之上的下游层，使用 Packer、Jenkins 和 AWS CodeBuild 构建的自定义流水线完成。基础镜像包含自定义的<a href="https://docs.microsoft.com/en-us/powershell/dsc/quickstart">期望状态配置</a>（DSC）模块，用于管理 Windows 的各类组件、自动扩缩组（ASG）生命周期钩子，最重要的是管理安全工具。通过在基础镜像中完成这些配置，无论镜像最终被如何使用，我们都能强制推行安全和最佳实践。</p>
 <h3>创建标准化的 AD 镜像</h3>
 <p>AD 镜像可以按实例生命周期的逻辑组件划分：初始镜像创建、实例引导启动以及下线清理。</p>
-<p><a href="https://miro.medium.com/v2/resize:fit:700/1*CiuiDn-A4ZYJkiZl3WZMsw.png"><img alt="图片" src="https://miro.medium.com/v2/resize:fit:700/1*CiuiDn-A4ZYJkiZl3WZMsw.png" /></a></p>
+<p><a href="https://miro.medium.com/v2/resize:fit:700/1*CiuiDn-A4ZYJkiZl3WZMsw.png"><img alt="图片" src="https://miro.medium.com/v2/resize:fit:700/1*CiuiDn-A4ZYJkiZl3WZMsw.png"/></a></p>
 <h3>镜像创建</h3>
 <p>通常的最佳实践是在初始构建阶段前置尽可能多的逻辑，因为此过程只需执行一次，而引导脚本则在每个实例上运行。但对于 AD 镜像而言，这点相关性不大，因为 AD 镜像通常比较轻量，包依赖极少。</p>
 <h3>期望状态配置（DSC）模块</h3>
@@ -52,7 +53,7 @@ $ConfigData = @{
     AllNodes = @(
         @{
             NodeName = '*'
-            Groups = (Get-Content &quot;C:\dsc\groups.csv&quot;)
+            Groups = (Get-Content "C:\dsc\groups.csv")
         }
     )
 }
@@ -66,7 +67,7 @@ Configuration NodeConfiguration
             xADGroup $group
             {
                 GroupName = $group
-                Ensure = &quot;Present&quot;
+                Ensure = "Present"
                 # 其他参数
             }
         }
@@ -86,7 +87,7 @@ NodeConfiguration -ConfigurationData $ConfigData
 </ul>
 <p>基于上述标准，我们最终选择使用 <a href="https://learn.hashicorp.com/vault/">Vault</a> 来存储大多数自动化过程中的密钥。我们进一步打造了一套自动化管理<a href="https://www.vaultproject.io/docs/concepts/policies.html">角色和策略</a>的生态系统，使我们能够大规模扩展的同时将管理开销降至最低。通过将 <a href="https://www.vaultproject.io/docs/auth/aws.html">Vault 与 AWS 的 IAM</a> 服务集成，我们可以轻松地为密钥赋予权限，并控制什么对象可以访问它们以及访问期限。加上适当的审计和控制，这给了我们两全其美的结果：自动化与安全的密钥管理。</p>
 <p>下图展示了 EC2 实例如何从 Vault 集群获取令牌，并使用该令牌获取密钥的示例：</p>
-<p><a href="https://miro.medium.com/v2/resize:fit:634/1*g8czro5Vi7yZ89kq6CWP4g.png"><img alt="图片" src="https://miro.medium.com/v2/resize:fit:634/1*g8czro5Vi7yZ89kq6CWP4g.png" /></a></p>
+<p><a href="https://miro.medium.com/v2/resize:fit:634/1*g8czro5Vi7yZ89kq6CWP4g.png"><img alt="图片" src="https://miro.medium.com/v2/resize:fit:634/1*g8czro5Vi7yZ89kq6CWP4g.png"/></a></p>
 <p><strong>配置实例。</strong> AWS ASG 会自动执行其启动配置中指定的用户数据（通常是 PowerShell 脚本）。我们还可以选择将变量动态传递到脚本中，在启动时配置实例。例如，在这里我们设置了短域名和完整域名，并通过将它们作为 <code>bootstrap.ps1</code> 的参数来指定 Vault 端点：</p>
 <p>获取 Palantir 的故事到您的收件箱</p>
 <p>加入 Medium 免费获取此作者的更新。</p>
@@ -95,25 +96,25 @@ NodeConfiguration -ConfigurationData $ConfigData
 <p>订阅</p>
 <p>记住我以便更快登录</p>
 <p><strong>Terraform 调用</strong></p>
-<pre><code>data &quot;template_file&quot; &quot;userdata&quot; {
-     template = &quot;${file(&quot;${path.module}/bootstrap/bootstrap.ps1&quot;)}&quot;
+<pre><code>data "template_file" "userdata" {
+     template = "${file("${path.module}/bootstrap/bootstrap.ps1")}"
 
       vars {
-        domain              = &quot;${var.domain_name}&quot;
-        shortname           = &quot;${var.domain_short_name}&quot;
-        vaultaddress        = &quot;${var.vault_addr}&quot;
+        domain              = "${var.domain_name}"
+        shortname           = "${var.domain_short_name}"
+        vaultaddress        = "${var.vault_addr}"
       }
 }
 
-resource &quot;aws_auto_scaling_group&quot; &quot;my_asg&quot; {
+resource "aws_auto_scaling_group" "my_asg" {
     # ...
-    user_data = &quot;${data.template_file.userdata.rendered}&quot;
+    user_data = "${data.template_file.userdata.rendered}"
 }
 </code></pre>
 <p><strong>引导脚本</strong></p>
 <pre><code>&lt;powershell&gt;
-Write-Host &quot;My domain name is ${domain} (${shortname})&quot;
-Write-Host &quot;I get secrets from ${vaultaddress}&quot;
+Write-Host "My domain name is ${domain} (${shortname})"
+Write-Host "I get secrets from ${vaultaddress}"
 
 # ... continue configuration
 &lt;/powershell&gt;
@@ -123,66 +124,66 @@ Write-Host &quot;I get secrets from ${vaultaddress}&quot;
 <p>生命周期中最后需要处理的部分是实例下线。在云中启动实例为我们带来了极大的灵活性，但我们也必须为节点不可避免的故障或用户主动发起的替换做好准备。发生这种情况时，我们会尝试尽可能优雅地终止实例。例如，我们可能需要转移灵活单主机操作（FSMO）角色并清理 DNS 条目。</p>
 <p>我们选择使用简单的计划任务来实现生命周期钩子，以检查实例在 ASG 中的状态。当状态被设置为 <code>Terminating:Wait</code> 时，我们运行清理逻辑并显式完成终止钩子。我们知道生命周期钩子并不能保证完成或触发（例如，当实例遭遇硬件故障时），因此如果您对一致性有要求，应该考虑实现外部的清理服务或在引导脚本中添加额外逻辑。</p>
 <h2>集大成：Terraforming 活动目录</h2>
-<p><a href="https://miro.medium.com/v2/resize:fit:586/1*O2b6epLQJCn5g5vVopMltA.png"><img alt="图片" src="https://miro.medium.com/v2/resize:fit:586/1*O2b6epLQJCn5g5vVopMltA.png" /></a></p>
+<p><a href="https://miro.medium.com/v2/resize:fit:586/1*O2b6epLQJCn5g5vVopMltA.png"><img alt="图片" src="https://miro.medium.com/v2/resize:fit:586/1*O2b6epLQJCn5g5vVopMltA.png"/></a></p>
 <h3>引导基础架构</h3>
 <p>现在 Packer 配置已经完成，是时候使用 Terraform 配置我们的 AD 基础设施并部署 AMI 了。我们通过创建并调用一个 Terraform 模块来实现这一点，该模块会自动引导我们的新林。引导新林包括部署一个主域控制器（DC）作为 FSMO 角色持有者，然后更新 VPC 的 <a href="https://docs.aws.amazon.com/vpc/latest/userguide/VPC_DHCP_Options.html">DHCP 选项集</a>，以便实例能够解析 AD DNS。</p>
 <p>我们选择用于自动化 AD 林引导的设计模式是将流程分为两个不同的状态，只需在 Terraform 模块中更新所需变量（<code>lifecycle, configure_dhcp_os</code>）并应用它，即可在两者之间切换。</p>
 <p>让我们来看看这两个状态下的模块调用，首先是<strong>引导状态</strong>，在此状态下我们将主 DC 部署到 VPC：</p>
 <pre><code># Bootstrap Forest
-module &quot;ad&quot; {
-    source = &quot;git@private-github:ad/terraform.git&quot;
+module "ad" {
+    source = "git@private-github:ad/terraform.git"
 
-    env      = &quot;staging&quot;
-    mod_name = &quot;MyADForest&quot;
+    env      = "staging"
+    mod_name = "MyADForest"
 
-    key_pair_name = &quot;myawesomekeypair&quot;
-    vpc_id        = &quot;vpc-12345&quot;
-    subnet_ids    = [&quot;subnet-54321&quot;, &quot;subnet-64533&quot;]
+    key_pair_name = "myawesomekeypair"
+    vpc_id        = "vpc-12345"
+    subnet_ids    = ["subnet-54321", "subnet-64533"]
 
-    trusted_cidrs = [&quot;15.0.0.0/8&quot;]
-    need_trusted_cidrs = &quot;true&quot;
+    trusted_cidrs = ["15.0.0.0/8"]
+    need_trusted_cidrs = "true"
 
-    domain_name       = &quot;ad.forest&quot;
-    domain_short_name = &quot;ad&quot;
-    base_fqdn         = &quot;DC=ad,DC=forest&quot;
-    vault_addr        = &quot;https://vault.secret.place&quot;
+    domain_name       = "ad.forest"
+    domain_short_name = "ad"
+    base_fqdn         = "DC=ad,DC=forest"
+    vault_addr        = "https://vault.secret.place"
 
-    need_fsmo   = &quot;true&quot;
+    need_fsmo   = "true"
 
     # Add me for step 1 and swap me out for step 2
-    lifecycle = &quot;bootstrap&quot;
+    lifecycle = "bootstrap"
 
-    # Set me to true when lifecyle = &quot;steady&quot;
-    configure_dhcp_os = &quot;false&quot;
+    # Set me to true when lifecyle = "steady"
+    configure_dhcp_os = "false"
 }
 </code></pre>
 <p>引导状态完成后，我们切换到<strong>稳定状态</strong>，在此状态下部署第二个 DC 并更新 DHCP 选项集。除了对 <code>lifecycle</code> 和 <code>configure_dhcp_os</code> 变量进行修改外，模块调用完全相同：</p>
 <pre><code># Apply Steady State
-module &quot;ad&quot; {
-    source = &quot;git@private-github:ad/terraform.git&quot;
+module "ad" {
+    source = "git@private-github:ad/terraform.git"
 
-    env      = &quot;staging&quot;
-    mod_name = &quot;MyADForest&quot;
+    env      = "staging"
+    mod_name = "MyADForest"
 
-    key_pair_name = &quot;myawesomekeypair&quot;
-    vpc_id        = &quot;vpc-12345&quot;
-    subnet_ids    = [&quot;subnet-54321&quot;, &quot;subnet-64533&quot;]
+    key_pair_name = "myawesomekeypair"
+    vpc_id        = "vpc-12345"
+    subnet_ids    = ["subnet-54321", "subnet-64533"]
 
-    trusted_cidrs = [&quot;15.0.0.0/8&quot;]
-    need_trusted_cidrs = &quot;true&quot;
+    trusted_cidrs = ["15.0.0.0/8"]
+    need_trusted_cidrs = "true"
 
-    domain_name       = &quot;ad.forest&quot;
-    domain_short_name = &quot;ad&quot;
-    base_fqdn         = &quot;DC=ad,DC=forest&quot;
-    vault_addr        = &quot;https://vault.secret.place&quot;
+    domain_name       = "ad.forest"
+    domain_short_name = "ad"
+    base_fqdn         = "DC=ad,DC=forest"
+    vault_addr        = "https://vault.secret.place"
 
-    need_fsmo   = &quot;true&quot;
+    need_fsmo   = "true"
 
     # Add me for step 1 and swap me out for step 2
-    lifecycle = &quot;steady&quot;
+    lifecycle = "steady"
 
-    # Set me to true when lifecyle = &quot;steady&quot;
-    configure_dhcp_os = &quot;true&quot;
+    # Set me to true when lifecyle = "steady"
+    configure_dhcp_os = "true"
 }
 </code></pre>
 <p>使用这种设计模式，我们能够自动化整个部署过程，并根据需要在两个状态之间手动切换。通过使用 Terraform 中的 <a href="https://www.terraform.io/docs/configuration/interpolation.html">count 原语和插值函数</a>，相关资源在这两个状态中被有条件地预置。</p>
@@ -192,7 +193,7 @@ module &quot;ad&quot; {
 <p>通过上述方法，我们成功创建了一个隔离、高可用的 AD 环境，并完全使用代码进行管理。它<em>让安全之举成为了轻松之举</em>，因为所有配置都存在于源代码控制中，我们能够使用基于 Git 的<a href="https://github.com/palantir/policy-bot">工作流</a>，结合 <a href="https://github.com/palantir/duo-bot">2-FA</a>，来把关并批准变更。此外，我们发现这种将补丁管理流程与 CI/CD 流水线绑定的方法，显著减少了阻力，从而大幅提升了补丁合规性。</p>
 <p>除了在安全方面的斩获，我们还通过缓解配置偏移以及将代码作为文档源改善了运维体验。我们针对该林的灾难恢复策略，说白了也就是在不同区域重新部署代码，这一点也颇有助益。此外，像变更跟踪和同行评审这种通常专属于软件开发的好处，现在也被应用到了我们的 AD 运维流程中。</p>
 <p>如果您和我们一样，热衷于打造能够同时提升安全性和效率的基础设施与工作流，<a href="https://www.palantir.com/careers/">请加入我们</a>！</p>
-<hr />
+<hr/>
 <h2>作者与贡献者</h2>
 <p><a href="https://www.linkedin.com/in/andrew-chang-a9b5b33a/">Andrew C.</a>、<a href="https://github.com/asvoboda">Andrew S.</a>、<a href="https://www.linkedin.com/in/ashir-amer-44305323/">Ashir A.</a>、<a href="https://www.linkedin.com/in/glennwellington/">Glenn W.</a>、<a href="https://www.linkedin.com/in/riffkhan">Riff K.</a></p>
 </article>

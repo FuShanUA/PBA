@@ -1,8 +1,9 @@
 <!DOCTYPE html>
+
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"/>
+<meta content="width=device-width,initial-scale=1" name="viewport"/>
 <title>使用 Sentinel 保护 Terraform 资源</title>
 <style>
 body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:680px;margin:0 auto;padding:40px 20px;line-height:1.7;color:#242424}
@@ -11,13 +12,13 @@ img{max-width:100%;height:auto}
 pre{overflow-x:auto;background:#f5f5f5;padding:16px}
 </style>
 </head>
-<body>
+<body><div class="archive-page-nav" style="max-width:760px;margin:0 auto;padding:16px 20px 0;font-size:.82em;color:#6b6b6b;display:flex;flex-wrap:wrap;gap:4px 16px;justify-content:space-between;align-items:baseline"><span class="archive-links"><a href="reader.html">English</a> · <a href="https://blog.palantir.com/protecting-terraform-resources-with-sentinel-c7ba75946b95" rel="noopener noreferrer" target="_blank">查看原文 ↗</a></span></div>
 <article><p>使用 Sentinel 保护 Terraform 资源</p>
 <p>我想向大家介绍一项我们最近在 Palantir 云基础设施中推出的酷功能：Terraform 中的 Sentinel 策略！这篇博文将展示一个简单的 Sentinel 实现，用于避免意外删除 Terraform 资源。</p>
 <p>我们使用 Terraform 来创建和维护大部分云资源和基础设施，供客户和内部开发使用。Terraform 让创建和跟踪我们管理的众多云资源变得非常简单，但遗憾的是，它也同样容易让人犯错（或遇到 Terraform 的 Bug），从而摧毁关键的基础设施。</p>
 <p>按照我们常规的变更流程，变更作者会仔细审查 GitHub PR 以及初步的 Terraform 计划，这些计划会告诉我们该 PR 合并后会产生什么影响。接着，我们需要另一位同样仔细审查过 PR 和计划的人员给出一个必须的 +1。PR 一旦合并，Terraform 后端就会启动并实际应用该变更。从过往经验来看，我们在合并经过审查的 PR 时，并未出现过意外摧毁资源的问题。但我们知道存在一些边缘情况，即更改工作区的后端设置可能会触发意外的计划/应用操作。为了避免这种行为可能导致的事故，我们需要某种自动化的健全性检查。</p>
 <p>于是 Sentinel 闪亮登场：这是一个可供 Terraform 使用的框架，用于确保 Terraform 计划执行我们期望的操作。通过 Sentinel，你可以编写策略来分析工作区的状态以及将要进行的更改。基于该分析，策略可以选择让变更通过或失败。在我们的场景中，我们需要一个后盾来防止那些不太可能或绝对不希望发生的删除操作。我们推出的第一版策略主要做两件事：</p>
-<p>确保某些关键类型的资源绝不会被删除（例如 AWS KMS 密钥或公网 IP）<br />
+<p>确保某些关键类型的资源绝不会被删除（例如 AWS KMS 密钥或公网 IP）<br/>
 确保一次删除的资源比例不超过总数的 10%</p>
 <p>顺便提一下，目前只有在从 Terraform 云运行 Terraform 时才能使用 Sentinel。</p>
 <p>流程概览</p>
@@ -27,8 +28,8 @@ pre{overflow-x:auto;background:#f5f5f5;padding:16px}
 <p>让我们深入看一下策略代码，了解其运作机制。</p>
 <p>策略的核心</p>
 <p>Sentinel 策略围绕一个布尔语句展开，该语句在评估后会告诉 Sentinel 策略是通过还是失败：</p>
-<p>main = rule {<br />
-    validate_destroyed_resources(blacklist) and maximum_destroyed_resources(10)<br />
+<p>main = rule {<br/>
+    validate_destroyed_resources(blacklist) and maximum_destroyed_resources(10)<br/>
 }</p>
 <p>main 规则决定策略是通过还是失败。在本例中，该规则要求 validate_destroyed_resources() 和 maximum_destroyed_resources() 函数均返回 true 才能允许应用。</p>
 <p>获取 Palantir 的故事到您的收件箱</p>
@@ -40,92 +41,92 @@ pre{overflow-x:auto;background:#f5f5f5;padding:16px}
 <p>到目前为止还算简单。让我们看看 validate_destroyed_resources() 函数是如何工作的：</p>
 <h1>使用 Sentinel 保护 Terraform 资源</h1>
 <h1>even if it were to be recreated</h1>
-<p>validate_destroyed_resources = func(blacklist) {<br />
-    valid = true<br />
-    for blacklist as type {<br />
-        found_resources = find_resources_from_plan(type) else {}<br />
-        for found_resources as address, r {<br />
-            # note that even if something is being destroyed and recreated, it's marked invalid<br />
-            if r.destroy {<br />
-                print("You are trying to destroy a resource", address, "of blacklisted type", type)<br />
-                valid = false<br />
-            }<br />
-        }<br />
-    }<br />
-    return valid<br />
+<p>validate_destroyed_resources = func(blacklist) {<br/>
+    valid = true<br/>
+    for blacklist as type {<br/>
+        found_resources = find_resources_from_plan(type) else {}<br/>
+        for found_resources as address, r {<br/>
+            # note that even if something is being destroyed and recreated, it's marked invalid<br/>
+            if r.destroy {<br/>
+                print("You are trying to destroy a resource", address, "of blacklisted type", type)<br/>
+                valid = false<br/>
+            }<br/>
+        }<br/>
+    }<br/>
+    return valid<br/>
 }</p>
 <p>blacklist 是一个资源名称列表，例如 aws_iam_user。我们在这个函数中所做的，就是扫描计划中的资源，查找是否有黑名单中的类型。如果找到了，我们就检查它是否将被销毁。如果是，则标记我们将返回 false，并通知用户他们正试图销毁黑名单中的资源。find_resources_from_plan() 是一个辅助函数，它返回一个包含指定类型资源的映射：</p>
 <h1>Find all resources of a specific type from all modules using the tfplan import</h1>
-<p>find_resources_from_plan = func(type) {<br />
-    resources = {}<br />
-    # Iterate over all modules in the tfplan import<br />
-    for tfplan.module_paths as path {<br />
-        # Iterate over the named resources of desired type in the module<br />
-        for tfplan.module(path).resources[type] else {} as name, instances {<br />
-            # Iterate over resource instances<br />
-            for instances as index, r {<br />
-                # Get the address of the instance<br />
-                if length(path) == 0 {<br />
-                    # root module<br />
-                    address = type + "." + name + "[" + string(index) + "]"<br />
-                } else {<br />
-                    # non-root module<br />
-                    address = "module." + strings.join(path, ".module.") + "." + type + "." + name + "[" + string(index) + "]"<br />
-                }<br />
-                # Add the instance to resources map, setting the key to the address<br />
-                resources[address] = r<br />
-            }<br />
-        }<br />
-    }<br />
-    return resources<br />
+<p>find_resources_from_plan = func(type) {<br/>
+    resources = {}<br/>
+    # Iterate over all modules in the tfplan import<br/>
+    for tfplan.module_paths as path {<br/>
+        # Iterate over the named resources of desired type in the module<br/>
+        for tfplan.module(path).resources[type] else {} as name, instances {<br/>
+            # Iterate over resource instances<br/>
+            for instances as index, r {<br/>
+                # Get the address of the instance<br/>
+                if length(path) == 0 {<br/>
+                    # root module<br/>
+                    address = type + "." + name + "[" + string(index) + "]"<br/>
+                } else {<br/>
+                    # non-root module<br/>
+                    address = "module." + strings.join(path, ".module.") + "." + type + "." + name + "[" + string(index) + "]"<br/>
+                }<br/>
+                # Add the instance to resources map, setting the key to the address<br/>
+                resources[address] = r<br/>
+            }<br/>
+        }<br/>
+    }<br/>
+    return resources<br/>
 }</p>
 <p>tfplan 是通过添加 import "tfplan" 获得的对象，该对象允许你遍历计划中出现的资源。最后，我们需要实际定义 blacklist 并将其传递给 validate_destroyed_resources()。具体如下所示：</p>
-<p>blacklist = [<br />
-    "aws_vpc",<br />
-    "aws_s3_bucket",<br />
-    "aws_eip",<br />
-    "aws_kms_key",<br />
-    "azurerm_resource_group",<br />
-    "azurerm_public_ip",<br />
-    "azurerm_storage_account",<br />
-    "azurerm_storage_container",<br />
+<p>blacklist = [<br/>
+    "aws_vpc",<br/>
+    "aws_s3_bucket",<br/>
+    "aws_eip",<br/>
+    "aws_kms_key",<br/>
+    "azurerm_resource_group",<br/>
+    "azurerm_public_ip",<br/>
+    "azurerm_storage_account",<br/>
+    "azurerm_storage_container",<br/>
 ]</p>
 <p>现在我们已经深入探讨了我们策略规则的一半。接下来让我们看看 maximum_destroyed_resources() 是如何工作的：</p>
 <h1>Validate that a threshold of destroyed resources hasn't been passed</h1>
 <h1>percent: number between 1 and 100</h1>
-<p>maximum_destroyed_resources = func(percent) {<br />
-    destroyed = 0<br />
-    for tfplan.module_paths as path {<br />
-        for tfplan.module(path).resources else {} as type, names {<br />
-            for names as name, instances {<br />
-                for instances as index, r {<br />
-                    if r.destroy {<br />
-                        destroyed += 1<br />
-                    }<br />
-                }<br />
-            }<br />
-        }<br />
-    }<br />
-    num_resources = count_resources()<br />
-    threshold = int((float(percent) / 100.0) * float(num_resources))<br />
-    print("total number of resources:", num_resources)<br />
-    print("number of destroyed resources:", destroyed)<br />
-    print("threshold of failure (in destroyed resources):", threshold)<br />
-    return destroyed &lt; threshold<br />
+<p>maximum_destroyed_resources = func(percent) {<br/>
+    destroyed = 0<br/>
+    for tfplan.module_paths as path {<br/>
+        for tfplan.module(path).resources else {} as type, names {<br/>
+            for names as name, instances {<br/>
+                for instances as index, r {<br/>
+                    if r.destroy {<br/>
+                        destroyed += 1<br/>
+                    }<br/>
+                }<br/>
+            }<br/>
+        }<br/>
+    }<br/>
+    num_resources = count_resources()<br/>
+    threshold = int((float(percent) / 100.0) * float(num_resources))<br/>
+    print("total number of resources:", num_resources)<br/>
+    print("number of destroyed resources:", destroyed)<br/>
+    print("threshold of failure (in destroyed resources):", threshold)<br/>
+    return destroyed &lt; threshold<br/>
 }</p>
 <p>在这里，我们统计所有标记为将被销毁的资源，然后计算总资源量的百分之几是多少。统计所有资源（使用 count_resources()）很简单：</p>
-<p>count_resources = func() {<br />
-    num_resources = 0<br />
-    for tfstate.module_paths as path {<br />
-        for tfstate.module(path).resources else {} as type, names {<br />
-            for names as name, instances {<br />
-                for instances as index, r {<br />
-                    num_resources += 1<br />
-                }<br />
-            }<br />
-        }<br />
-    }<br />
-    return num_resources<br />
+<p>count_resources = func() {<br/>
+    num_resources = 0<br/>
+    for tfstate.module_paths as path {<br/>
+        for tfstate.module(path).resources else {} as type, names {<br/>
+            for names as name, instances {<br/>
+                for instances as index, r {<br/>
+                    num_resources += 1<br/>
+                }<br/>
+            }<br/>
+        }<br/>
+    }<br/>
+    return num_resources<br/>
 }</p>
 <p>不过有一点需要注意。在这里，我们需要从通过 import "tfstate" 获取的 tfstate 对象中计算资源数量。</p>
 <p>结论</p>
