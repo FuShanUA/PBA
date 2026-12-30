@@ -346,7 +346,40 @@ def load_unavailable_slugs(max_age_seconds=86400):
     return unavailable
 
 
-def save_manifest(manifest, sitemap_entries, pages, unavailable_slugs, stale_slugs=()):
+def detect_retired(pages, sitemap_entries, workers=10):
+    """Find archived pages the upstream site no longer serves.
+
+    A page that disappears from the sitemap is never ETag-checked again, so a
+    retired page would otherwise stay in the archive looking current. Pages
+    still listed are left alone; only the unlisted ones need probing.
+    """
+    candidates = sorted(set(pages) - set(sitemap_entries))
+    if not candidates:
+        return set(), set()
+    session = requests.Session()
+    session.headers.update({"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)"})
+    retired, alive = set(), set()
+
+    def probe(slug):
+        response = session.head(pages[slug], allow_redirects=True, timeout=25)
+        path = urlparse(response.url).path.rstrip("/")
+        return slug, response.status_code == 404 or path.endswith("/404")
+
+    with ThreadPoolExecutor(max_workers=max(1, workers)) as executor:
+        futures = {executor.submit(probe, slug): slug for slug in candidates}
+        for future in as_completed(futures):
+            slug = futures[future]
+            try:
+                checked, gone = future.result()
+            except Exception:
+                continue
+            (retired if gone else alive).add(checked)
+    log(f"Retired-page probe: {len(candidates)} unlisted, {len(retired)} gone, {len(alive)} still live")
+    return retired, alive
+
+
+def save_manifest(manifest, sitemap_entries, pages, unavailable_slugs, stale_slugs=(),
+                  retired_slugs=()):
     now = datetime.now(timezone.utc).isoformat()
     entries = manifest.setdefault("entries", {})
     for slug, url in pages.items():
@@ -362,7 +395,7 @@ def save_manifest(manifest, sitemap_entries, pages, unavailable_slugs, stale_slu
             {
                 "url": url,
                 "lastmod": lastmod,
-                "status": "ok",
+                "status": "retired" if slug in retired_slugs else "ok",
                 "last_checked": now,
             }
         )
@@ -678,16 +711,21 @@ def update_docs(workers=3, translate=True, check_all_etags=False):
     changed_slugs = [slug for slug in changed_candidates if slug in after]
     unavailable_slugs = load_unavailable_slugs()
     announcement_updates = collect_new_announcements()
-    save_manifest(manifest, sitemap_entries, after, unavailable_slugs, restored)
+    retired_slugs, _still_live = detect_retired(after, sitemap_entries)
+    save_manifest(manifest, sitemap_entries, after, unavailable_slugs, restored,
+                  retired_slugs=retired_slugs)
 
     summary = {
         "new": len(new_slugs),
         "changed": len(changed_slugs),
+        "retired": len(retired_slugs),
+        "retired_slugs": sorted(retired_slugs),
         "announcement_count": len(announcement_updates),
         "announcement_updates": announcement_updates,
         "new_slugs": new_slugs,
         "changed_slugs": changed_slugs,
-        "has_updates": bool(new_slugs or changed_slugs or announcement_updates),
+        "has_updates": bool(new_slugs or changed_slugs or announcement_updates
+                            or retired_slugs),
         "translation": translation,
         "updated_at": datetime.now(timezone.utc).isoformat(),
     }

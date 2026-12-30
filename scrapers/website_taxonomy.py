@@ -1,5 +1,7 @@
 """Shared URL filtering and taxonomy rules for palantir.com pages."""
 
+import json
+import os
 import re
 from urllib.parse import urlparse
 
@@ -25,6 +27,24 @@ EXCLUDE_PREFIXES = (
 )
 
 NON_ENGLISH_LOCALES = {"de", "fr", "es", "ja", "zh", "ko", "pt", "it"}
+# Localized pages whose English counterpart does not exist upstream. Those are
+# the only version of the content, so they belong in the archive. Refreshed by
+# tools/probe_locale_pages.py.
+LOCALE_ONLY_PATH = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+    "data", "website_locale_only.json")
+_locale_only = None
+
+
+def locale_only_paths():
+    global _locale_only
+    if _locale_only is None:
+        try:
+            with open(LOCALE_ONLY_PATH, encoding="utf-8") as handle:
+                _locale_only = set(json.load(handle))
+        except Exception:
+            _locale_only = set()
+    return _locale_only
 
 # Section landing pages are navigation pages, not archive articles.
 NAVIGATION_PATHS = {
@@ -122,8 +142,15 @@ def normalized_path(path):
 
 
 def is_non_english_url(path):
-    """Skip localized variants; this archive translates the English source."""
-    return any(part.lower() in NON_ENGLISH_LOCALES for part in path_parts(path))
+    """Skip a localized variant only when an English version exists.
+
+    The archive translates the English source, so a page offered in several
+    languages is represented by its English one. A page that exists only in
+    German or French has no English counterpart to stand in for it.
+    """
+    if not any(part.lower() in NON_ENGLISH_LOCALES for part in path_parts(path)):
+        return False
+    return normalized_path(path) not in locale_only_paths()
 
 
 def is_non_content_path(path):

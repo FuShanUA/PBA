@@ -33,7 +33,7 @@ article a:hover{text-decoration:underline}
 </style></head><body><div class="archive-page-nav" style="max-width:760px;margin:0 auto;padding:16px 20px 0;font-size:.82em;color:#6b6b6b;display:flex;flex-wrap:wrap;gap:4px 16px;justify-content:space-between;align-items:baseline"><span class="archive-links"><a href="reader.html">English</a> · <a href="https://blog.palantir.com/frontend-engineering-at-palantir-polar-scaled-tiles-in-zodiac-6cebb5948a1a" rel="noopener noreferrer" target="_blank">查看原文 ↗</a></span></div>
 <h1>Palantir 的前端工程：Zodiac 中的极地缩放图块</h1>
 <div class="meta">2026-04-15 · <a href="https://blog.palantir.com/frontend-engineering-at-palantir-polar-scaled-tiles-in-zodiac-6cebb5948a1a">Original →</a></div>
-<article><figure><img alt="" height="366" loading="eager" src="https://miro.medium.com/v2/resize:fit:700/1*5Tcs5i77Z-cgIGucACKLZw.png" width="700"/></figure>
+<article><figure><img alt="" height="366" loading="eager" onerror="this.onerror=null;this.src='https://miro.medium.com/v2/resize:fit:700/1*5Tcs5i77Z-cgIGucACKLZw.png'" src="../_assets/9fa341a75156d219.png" width="700"/></figure>
 <h3 id="f021"><a href="https://blog.palantir.com/all?topic=palantir-frontend" rel="noopener ugc nofollow" target="_blank">关于本系列</a></h3>
 <p id="0574"><em>Palantir 的前端工程远不止是构建标准的 Web 应用。我们的工程师致力于为关键任务决策设计交互界面，开发将洞察转化为行动的运营应用，并打造能够处理海量数据集的系统。我们不仅要考虑用户需要什么，还要考虑在网络不稳定、风险极高、容错率为零的情况下，用户究竟需要什么。</em></p>
 <p id="3e8a"><em>本系列将揭开这项工作真实面貌的面纱：我们解决的技术难题、产生的影响力，以及采取的方法。无论你只是感到好奇，还是正在寻找加入我们的机会，这些文章都将为你呈现我们前端团队真实的工作与生活。你可以在</em><a href="https://blog.palantir.com/all?topic=palantir-frontend" rel="noopener ugc nofollow" target="_blank"><em>这里</em></a><em>找到所有前端工程博客文章。</em></p>
@@ -43,12 +43,12 @@ article a:hover{text-decoration:underline}
 <h2 id="ca10">切片工作原理</h2>
 <p id="e249">要理解这个问题为何会出现，首先得从地图切片的工作原理说起。</p>
 <p id="8215">当你在互联网上平移任何交互式地图时，实际上加载的并不是一张巨大的地球图片。相反，地图被划分为由被称为“切片”的小正方形图像组成的网格。随着你不断放大，每个切片会分裂为四个分辨率更高的子切片。标准做法是在经纬度空间中将世界划分为大小相等的矩形。在缩放级别 0，可能只有 1 个覆盖整个星球的切片。到了缩放级别 1，每个切片分裂为 4 个。在缩放级别 7，就会有数千个切片。</p>
-<figure><img alt="" height="369" loading="lazy" src="https://miro.medium.com/v2/resize:fit:700/1*MF1UJz5Ln940ugRIjbgIWg.png" width="700"/></figure>
+<figure><img alt="" height="369" loading="lazy" onerror="this.onerror=null;this.src='https://miro.medium.com/v2/resize:fit:700/1*MF1UJz5Ln940ugRIjbgIWg.png'" src="../_assets/764787a49c72f552.png" width="700"/></figure>
 <p id="cf4f">这样做在视觉清晰度和性能方面都有好处。当完全缩小并试图了解地图的宏观背景时，街道级别的数据只是干扰信息。然而，当我们放大时，一旦这些更详细的切片变得相关，我们就可以加载它们。这对性能也极为有利——我们只需根据当前视口加载几十个切片，而不必时刻加载整个地图的数据。</p>
 <h2 id="3706">极地问题</h2>
 <p id="fd83">问题在于，这种切片系统是为平面地图设计的。在二维 <a href="https://en.wikipedia.org/wiki/Web_Mercator_projection" rel="noopener ugc nofollow" target="_blank">Web Mercator</a> 投影中，极地区域在水平方向上被拉伸，这恰好意味着无论你平移到哪里，看到的切片数量大致相同。尽管在这些地图上格陵兰岛看起来和非洲一样大，但切片数量仍然保持在可控范围内。</p>
 <p id="9f69">但在三维球体上呢？就没那么幸运了。极地成为所有经线交汇的收敛点。那些等角切片变成了微小的细长条，全都争夺相同的几个像素，并且需要制作大量几何体来解释它们。</p>
-<figure><img alt="" height="318" loading="lazy" src="https://miro.medium.com/v2/resize:fit:700/1*e3WEZly6WGx6WLgW00Ob5Q.png" width="700"/></figure>
+<figure><img alt="" height="318" loading="lazy" onerror="this.onerror=null;this.src='https://miro.medium.com/v2/resize:fit:700/1*e3WEZly6WGx6WLgW00Ob5Q.png'" src="../_assets/74edbbda71c39666.png" width="700"/></figure>
 <p id="c6c0">放大到北极时，我们最初的实现创建了海量的几何体和三角形——这足以让大多数高端机器的帧率暴跌，并在轻量级设备上直接变得完全不可用。</p>
 <h3 id="b1b3">修复方案：以表面积思考</h3>
 <p id="a747">赤道上 5.625° × 5.625° 的切片覆盖约 394,000 平方公里。在北纬 84° 的相同角度切片呢？仅约 24,000 平方公里——大约只有前者的 6%。我们创建的几何体比实际需要的多出 16 倍。Zodiac 不能再从角度范围去思考，而需要从表面积去思考。</p>
@@ -77,12 +77,12 @@ article a:hover{text-decoration:underline}
 <li id="6e20"><strong>近赤道 (y=15)</strong>：64 个切片（跨度为 1——无需合并）</li>
 </ul>
 <p id="56f0">有趣的是，无论缩放级别如何，这都保证了在靠近极地的顶部和底部行恰好有 4 个切片。这是一个在缩放级别 4 下这种切片效果的示例。</p>
-<figure><img alt="" height="192" loading="lazy" src="https://miro.medium.com/v2/resize:fit:700/1*b1hYoUXf-mQwkV1FD-Z97Q.png" width="700"/></figure>
-<figure><img alt="" height="401" loading="lazy" src="https://miro.medium.com/v2/resize:fit:700/1*TZN9auZPkh8DIshM5Y6xTg.png" width="700"/></figure>
+<figure><img alt="" height="192" loading="lazy" onerror="this.onerror=null;this.src='https://miro.medium.com/v2/resize:fit:700/1*b1hYoUXf-mQwkV1FD-Z97Q.png'" src="../_assets/7f16d894785a5a65.png" width="700"/></figure>
+<figure><img alt="" height="401" loading="lazy" onerror="this.onerror=null;this.src='https://miro.medium.com/v2/resize:fit:700/1*TZN9auZPkh8DIshM5Y6xTg.png'" src="../_assets/aa8a27a1950618d9.png" width="700"/></figure>
 <h3 id="e4aa">打破四叉树</h3>
 <p id="0ee4">这里就到了有趣的地方。标准切片四叉树假设每个切片都精确分裂为 4 个子切片——这几乎已内置于每一个切片实现中。极地缩放切片打破了这个假设。</p>
 <p id="e1a9">由于不同纬度的切片具有不同的宽度，靠近极地的父切片可能会扩展为 5 个子切片，而不是 4 个：</p>
-<figure><img alt="" height="224" loading="lazy" src="https://miro.medium.com/v2/resize:fit:700/1*gqoqC0eMUHqmfFag3CFECg.png" width="700"/></figure>
+<figure><img alt="" height="224" loading="lazy" onerror="this.onerror=null;this.src='https://miro.medium.com/v2/resize:fit:700/1*gqoqC0eMUHqmfFag3CFECg.png'" src="../_assets/929e131b8ba73dc9.png" width="700"/></figure>
 <p id="b736">一个子切片在靠近极地的地方保持较窄，而四个子切片出现在更南边的行，那里需要更多的切片。实际的实现会动态计算子切片数量：</p>
 <pre>export function zoomTile(tile: Tile, out: Tile[] = []): Tile[] {
   const { zoom, x, y } = tile;
@@ -109,7 +109,7 @@ article a:hover{text-decoration:underline}
 <p id="b24f">每个纬度行可以拥有不同数量的子切片。观察北半球，靠近极地的顶部行分裂出的切片可能少于靠近赤道的底部行。这意味着我们需要重新设计切片遍历、父级查找和细节层次选择。</p>
 <h2 id="7d60">纹理拼接</h2>
 <p id="935a">问题在于：切片服务器并不知道我们的极地缩放方案——这是 Zodiac 独有的机制。它们提供标准的测地或 Mercator 切片，我们无法直接要求它们做出改变。因此，我们必须在客户端进行合成。</p>
-<figure><img alt="" height="627" loading="lazy" src="https://miro.medium.com/v2/resize:fit:700/1*Wpxx1pjJuB_y3cp5U9ADCg.png" width="700"/></figure>
+<figure><img alt="" height="627" loading="lazy" onerror="this.onerror=null;this.src='https://miro.medium.com/v2/resize:fit:700/1*Wpxx1pjJuB_y3cp5U9ADCg.png'" src="../_assets/e7606990e926968b.png" width="700"/></figure>
 <p id="ef78">对于一个跨越 4 个标准切片的极地切片，纹理加载器会：</p>
 <ol>
 <li id="f372">计算哪些源切片与极地切片的边界相交</li>
@@ -173,7 +173,7 @@ private applyPolarBlending(latLng, loadedTiles): number | undefined {
 }</pre>
 <h2 id="dd32">结果</h2>
 <p id="033d">采用极地缩放切片后，极地的几何体数量急剧下降——三角形、绘制调用和纹理减少了 90% 以上。更重要的是，整个地球仪的帧时间现在变得更加一致。一旦切片加载完成，北极不再会让你的帧率彻底暴跌。</p>
-<figure><img alt="" height="304" loading="lazy" src="https://miro.medium.com/v2/resize:fit:700/1*9vE_-YfEjYXjiuofOSNFUQ.png" width="700"/></figure>
+<figure><img alt="" height="304" loading="lazy" onerror="this.onerror=null;this.src='https://miro.medium.com/v2/resize:fit:700/1*9vE_-YfEjYXjiuofOSNFUQ.png'" src="../_assets/af126ffff453ccac.png" width="700"/></figure>
 <h3 id="b320">下一步计划</h3>
 <p id="f856">这并没有完全解决极地渲染问题，新的瓶颈在于纹理加载。缩放级别 5 的单个极地切片在显示任何内容之前需要获取 16 个源切片。更彻底的解决方案是让切片服务器原生生成极地缩放切片，从而完全消除客户端拼接。这需要 Zodiac 与切片提供商在共享切片方案上进行协调。</p>
 <p id="4de3">尽管如此，客户端方案还是带来了巨大的 GPU 优势。架构重构也使得在未来支持更多切片方案变得更容易，因为我们的纹理加载器现在可以处理任意切片边界，而不是假设采用固定网格。随着我们后续解决其他球体渲染问题，这种灵活性将显得至关重要。</p>

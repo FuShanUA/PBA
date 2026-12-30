@@ -33,7 +33,7 @@ article a:hover{text-decoration:underline}
 </style></head><body><div class="archive-page-nav" style="max-width:760px;margin:0 auto;padding:16px 20px 0;font-size:.82em;color:#6b6b6b;display:flex;flex-wrap:wrap;gap:4px 16px;justify-content:space-between;align-items:baseline"><span class="archive-links"><a href="reader.html">English</a> · <a href="https://blog.palantir.com/the-benefits-of-running-kubernetes-on-ephemeral-compute-436e5acf13fb" rel="noopener noreferrer" target="_blank">查看原文 ↗</a></span></div>
 <h1>在临时计算上运行 Kubernetes 的好处</h1>
 <div class="meta">2022-09-01 · <a href="https://blog.palantir.com/the-benefits-of-running-kubernetes-on-ephemeral-compute-436e5acf13fb">Original →</a></div>
-<article><p><img alt="" height="367" loading="eager" src="https://miro.medium.com/v2/resize:fit:700/1*4WmaVC20kLepBrUPtWlJDA.png" width="700"/></p>
+<article><p><img alt="" height="367" loading="eager" onerror="this.onerror=null;this.src='https://miro.medium.com/v2/resize:fit:700/1*4WmaVC20kLepBrUPtWlJDA.png'" src="../_assets/6fdaf4308acaaf34.png" width="700"/></p>
 <p><em>编者注：这是我们在博客中以 Kubernetes 为核心重构云架构的系列文章（#1，#2）的第三篇关于 Rubix 的文章。</em></p>
 <h3>引言</h3>
 <p>容器及其编排平台（最典型的是 Kubernetes (K8s)）的出现，让工程师们逐渐熟悉了临时计算的概念：一旦工作负载完成，用于运行它的资源就可以被销毁或回收。诸如 K8s Pod 等临时计算构造，使我们能够做到：</p>
@@ -80,18 +80,18 @@ article a:hover{text-decoration:underline}
 </ul>
 <p>经历过这种升级的工程师，定能体会 K8s Deployment 滚动更新的简单之处。旧 Pod 被直接销毁并用新 Pod 替换，而 Pod 模板是每个副本唯一的配置来源。Rubix 对临时计算的承诺，将这种升级语义带到了 K8s 节点层面。</p>
 <p>以一次常规的操作系统升级为例。这会为我们的云实例生成一个新模板（无论是 AWS 启动模板还是 GCP 实例模板）。在此基础上，加速升级只需添加一项新的终止策略，优先淘汰源自旧模板的实例即可。随后，云提供商在替换这些被终止的实例时会使用新模板。</p>
-<p><img alt="" height="586" loading="lazy" src="https://miro.medium.com/v2/resize:fit:700/1*x62doGPBrDXgotThesRYRA.png" width="700"/></p>
+<p><img alt="" height="586" loading="lazy" onerror="this.onerror=null;this.src='https://miro.medium.com/v2/resize:fit:700/1*x62doGPBrDXgotThesRYRA.png'" src="../_assets/33a3bef2220df215.png" width="700"/></p>
 <p>这种升级方法并不能覆盖所有类别的实例升级。例如，对启动配置的某些更改会导致云提供商单方面终止实例，这使得前文所述的优雅终止逻辑失去了作用。</p>
 <p>我们再次利用不可变性的概念解决了这个问题，不过这一次是在实例组层面。通过将某些实例组配置参数设为不可变，我们能够通过替换来实现实例组升级。</p>
-<p><img alt="" height="586" loading="lazy" src="https://miro.medium.com/v2/resize:fit:700/1*qNuxLCp6pgG05YCiZhw-iA.png" width="700"/></p>
+<p><img alt="" height="586" loading="lazy" onerror="this.onerror=null;this.src='https://miro.medium.com/v2/resize:fit:700/1*qNuxLCp6pgG05YCiZhw-iA.png'" src="../_assets/476502d0cfd8d7b5.png" width="700"/></p>
 <p>事实证明，将临时性和不可变性扩展应用于计算资源再次体现了其价值。类似于 Deployment 管理的 ReplicaSet，现在的实例组没有配置历史记录。一个实例组的所有成员均源自单一且不可变的模板，使其更易于调试。</p>
 <p>此外，当升级在两个截然不同的实例组之间以渐进滚动的方式进行时，我们可以对这两个实例组分别进行评估。我们现在可以追踪<em>每个</em>组的健康状况，这有助于我们确定新实例组配置的正确性，并在遥测系统检测到问题时进行回滚。下面的例子展示了以启动失败率作为实例组健康指标时，升级失败的行为表现。</p>
-<p><img alt="" height="586" loading="lazy" src="https://miro.medium.com/v2/resize:fit:700/1*KasGDU4BJPgBYvChpMYtdQ.png" width="700"/></p>
+<p><img alt="" height="586" loading="lazy" onerror="this.onerror=null;this.src='https://miro.medium.com/v2/resize:fit:700/1*KasGDU4BJPgBYvChpMYtdQ.png'" src="../_assets/b0233dfe2e107f1c.png" width="700"/></p>
 <h3>扩展</h3>
 <p>随着我们将临时计算的概念广泛应用，我们达到了这样一种状态：实例的升级和回滚可以自动进行。此时，我们问自己：能否利用这个系统来提升我们对云容量问题的抵御能力？</p>
 <p>云容量问题可能由多种原因引起，但往往沿着可用区 (AZ) 或实例产品类型（无论是实际的实例类型，如具有特定内存与 CPU 比率的类型，还是在实例之上构建的计算产品类型，如 AWS EC2 竞价实例）的维度发生。将这类与容量相关的特征视为不可变，会产生怎样的效果？</p>
 <p>与云容量问题最相关的参数通常具有可枚举的值；生产环境通常跨越三个可用区，而选择竞价实例是一个二元决定。因此，沿着这些新维度拆分现有的实例组，会产生数量有限的实例组，我们可以根据实例组的健康状况将容量路由到这些组中。</p>
-<p><img alt="" height="586" loading="lazy" src="https://miro.medium.com/v2/resize:fit:700/1*RDmR7wZjcuOjpmRwCtn_AA.png" width="700"/></p>
+<p><img alt="" height="586" loading="lazy" onerror="this.onerror=null;this.src='https://miro.medium.com/v2/resize:fit:700/1*RDmR7wZjcuOjpmRwCtn_AA.png'" src="../_assets/c1c3383196ba2480.png" width="700"/></p>
 <p>虽然拆分实例组带来了新的责任（例如在可用区之间平衡扩缩容），但它通过使控制平面能够自动将容量路由到健康的实例组来增强我们基础设施的健壮性，即使其他实例组遭遇了云提供商的服务中断。</p>
 <h3>结论</h3>
 <p>Palantir 将 Rubix 视作一次契机，把在生产中已证明具有价值的临时计算概念，从 Pod 层面扩展到了 K8s 节点层面。在克服了相伴而生的挑战后，我们从这项工作中收获了诸多益处，包括安全性的提升、升级的简化，以及对云提供商服务中断更强的抵御能力。</p>

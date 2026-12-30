@@ -420,10 +420,20 @@ def main():
     if total_new > 0 and not args.dry_run and not args.no_translate:
         translate_new_articles()
 
-    # Rebuild index
-    if total_new > 0 and not args.dry_run:
+    # Rebuild both indexes after every update, not only when new pages appeared:
+    # a refresh can change or retire existing pages without adding any.
+    if not args.dry_run:
         log('--- Rebuilding index ---')
         subprocess.run([sys.executable, os.path.join(ROOT, 'build.py')], cwd=ROOT)
+        log('--- Rebuilding search index ---')
+        built = subprocess.run(
+            [sys.executable, os.path.join(ROOT, 'search_index.py'), 'build'], cwd=ROOT)
+        if built.returncode != 0:
+            log('  Search index rebuild failed; the previous index is intact')
+        checked = subprocess.run(
+            [sys.executable, os.path.join(ROOT, 'search_index.py'), 'verify'], cwd=ROOT)
+        if checked.returncode != 0:
+            log('  Search index verification reported missing pages')
 
     log(f'\nScan complete. New content: {total_new} ({len(new_blog)} blog, {len(new_website)} website, {len(new_docs)} docs)')
 

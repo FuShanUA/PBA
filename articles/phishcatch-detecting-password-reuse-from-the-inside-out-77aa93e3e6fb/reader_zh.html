@@ -33,14 +33,14 @@ article a:hover{text-decoration:underline}
 </style></head><body><div class="archive-page-nav" style="max-width:760px;margin:0 auto;padding:16px 20px 0;font-size:.82em;color:#6b6b6b;display:flex;flex-wrap:wrap;gap:4px 16px;justify-content:space-between;align-items:baseline"><span class="archive-links"><a href="reader.html">English</a> · <a href="https://blog.palantir.com/phishcatch-detecting-password-reuse-from-the-inside-out-77aa93e3e6fb" rel="noopener noreferrer" target="_blank">查看原文 ↗</a></span></div>
 <h1>PhishCatch：从内到外检测密码重用</h1>
 <div class="meta">2021-03-23 · <a href="https://blog.palantir.com/phishcatch-detecting-password-reuse-from-the-inside-out-77aa93e3e6fb">Original →</a></div>
-<article><p><img alt="" height="388" loading="eager" src="https://miro.medium.com/v2/resize:fit:700/1*oEFBQIPDQWRa7IgQssi3xg.jpeg" width="700"/></p>
+<article><p><img alt="" height="388" loading="eager" onerror="this.onerror=null;this.src='https://miro.medium.com/v2/resize:fit:700/1*oEFBQIPDQWRa7IgQssi3xg.jpeg'" src="../_assets/48198182d6466618.jpg" width="700"/></p>
 <h2>用于强制执行密码规范的浏览器扩展</h2>
 <p>为了加强 Palantir 的密码规范，我们的安全团队在 SpecterOps 团队的深入协作下，致力于打造一种解决方案，旨在即使终端不在网络遥测检测范围内，也能检测密码复用情况。随着 COVID-19 的爆发以及绝大多数员工转向远程办公，这一需求变得尤为迫切。例如，许多 Palantir 员工的网络条件或带宽根本不足以使用全隧道 VPN。结果就是，我们全套的网络安全控制和检测手段（包括密码复用检测）可能只覆盖了他们极少部分的网络流量。</p>
 <p>在考虑了多种解决该问题的方法后，我们发现浏览器扩展最能有效减少整个终端设备群体的密码复用和网络钓鱼风险。PhishCatch 本质上是一款浏览器扩展，它将用于企业资源的密码与在其他地方使用的密码进行比较，但比以往类似工具更加稳健和通用。这篇博文解释了我们开发 PhishCatch 的动机，并介绍了其底层的工作原理。</p>
 <p>PhishCatch 现已在 Chrome 网上应用店上架。此外，作为我们对开源安全承诺的一部分，我们正在公开的 GitHub 页面上发布 PhishCatch 的源代码、策略模板及相关文档。我们将负责披露计划的范围扩展至包含 PhishCatch，并承诺定期进行应用安全评估以验证该扩展的安全性，同时公开评估结果。我们深切希望其他网络防御者能够使用 PhishCatch，帮助其环境抵御网络钓鱼和低劣的凭证管理习惯。</p>
 <h2>企业中的密码复用</h2>
 <p>良好的密码规范（或其缺失）对任何组织的安全态势都有着极其重大的影响。身份验证流程的改进（例如强制多因素身份验证、密码审计与禁用列表、账户锁定阈值和无密码身份验证）使得账户盗用既更加困难，破坏性也更低。然而，大多数系统从根本上仍然依赖密码进行身份验证。</p>
-<figure><img alt="" height="456" loading="lazy" src="https://miro.medium.com/v2/resize:fit:480/1*tEtmknDgi3z5fjn5BjmUHw.png" width="480"/></figure>
+<figure><img alt="" height="456" loading="lazy" onerror="this.onerror=null;this.src='https://miro.medium.com/v2/resize:fit:480/1*tEtmknDgi3z5fjn5BjmUHw.png'" src="../_assets/909fdab96089eab7.png" width="480"/></figure>
 <p>浏览器日益成为处理工作和个人事务的主要场所，且常常同时进行。桌面应用程序和命令行界面服务于更专业的功能，但大多数用户一天的时间都在完全通过浏览器与企业及生产力应用交互。单点登录 (SSO) 帮助企业应对了 Web 生态系统固有的身份验证复杂性，但这同时也将风险集中到了一个易受网络钓鱼的单点故障上。</p>
 <p>Google 在 2019 年 12 月的一项研究表明，只有 35% 的受访者在他们使用的每个账户上都使用了唯一密码——更令人担忧的是，有 13% 的人在所有账户上都复用了同一个密码。</p>
 <p>在传统的（即 COVID-19 之前的）办公环境中，安全团队可以在网络边界部署安全工具，以控制和监控员工行为。在更复杂的设置中，这些工具会对网络流量进行解密，以识别密码复用或窃取行为。既然远程办公已成为新常态，传统的密码复用检测策略就已失效或完全无关紧要。</p>

@@ -43,7 +43,7 @@ pre{overflow-x:auto;background:#f5f5f5;padding:16px}
 开发人员和 SRE 通过自定义 UI 或 API 与索引日志进行交互。例如，用户查询来自某个服务或环境的所有日志的实时流、包含特定令牌或字符串的日志、对应于调用追踪 ID 的日志等。</p>
 <h2>Elasticsearch 遥测管道</h2>
 <p>现在让我们仔细看看日志管道的索引和搜索阶段。随着对 Palantir Foundry 集中式日志基础设施的需求变得明显，我们使用现成的组件构建了第一个版本，并选择了 Elasticsearch 用于索引和搜索阶段。</p>
-<p><img alt="Elastic search-based indexing &amp; querying architecture." src="https://miro.medium.com/v2/resize:fit:700/1*0XGjg7xJ4GtAdYfnOEEzDg.png"/><br/>
+<p><img alt="Elastic search-based indexing &amp; querying architecture." onerror="this.onerror=null;this.src='https://miro.medium.com/v2/resize:fit:700/1*0XGjg7xJ4GtAdYfnOEEzDg.png'" src="../_assets/bab6f6d77199e091.png"/><br/>
 基于 Elasticsearch 的索引和查询架构。</p>
 <p>该架构很简单：许多索引节点从流中读取日志行块（见上文），并将每个结构化日志行索引到 Elasticsearch 集群中。一旦 Elasticsearch 写入成功，流读取就会被确认。用户和 UI 使用 Elasticsearch API 对 Elasticsearch 集群执行搜索。</p>
 <p>基于 Elasticsearch 的解决方案的优势包括：</p>
@@ -73,7 +73,7 @@ pre{overflow-x:auto;background:#f5f5f5;padding:16px}
 <p>这些需求与 Elasticsearch 数据模型之间的一个关键区别在于索引记录的不可变性：我们绝不会在日志行生成或索引后对其进行更新。在分布式系统设计方面，这意味着 Elasticsearch 中协调和同步复杂性的主要驱动因素消失了，我们可以在保持相同的最终一致性保证的同时，简化索引和搜索组件之间的交互点。特别是，可以预计算搜索索引，将其存储在廉价的冷存储（如 S3）中，然后将其加载到搜索节点中以回答查询。</p>
 <p>第二个区别在于查询复杂性：为了支持连接和聚合等非本地操作，分布式数据库需要大量的集群协调。这通常会导致索引性能下降，并需要复杂的集群维护协议。</p>
 <p>这是我们修订后的索引和搜索架构的草图。</p>
-<p><img alt="Revised indexing &amp; querying architecture, based on pre-computed Lucene indices." src="https://miro.medium.com/v2/resize:fit:700/1*Mf0zyzuvPaYOZy3-VC1d9g.png"/><br/>
+<p><img alt="Revised indexing &amp; querying architecture, based on pre-computed Lucene indices." onerror="this.onerror=null;this.src='https://miro.medium.com/v2/resize:fit:700/1*Mf0zyzuvPaYOZy3-VC1d9g.png'" src="../_assets/82a34a90fa527800.png"/><br/>
 基于预计算 Lucene 索引的修订版索引和查询架构。</p>
 <p>简而言之，我们将索引和搜索解耦为两个不同的阶段：索引器消费日志流，生成时间和空间受限的 Lucene 索引，并将它们推送到冷存储。搜索节点将相关索引分片的子集提取到热存储（本地磁盘和内存）中，以便为查询提供服务。让我们详细看看这些组件。</p>
 <p><strong>索引器</strong><br/>

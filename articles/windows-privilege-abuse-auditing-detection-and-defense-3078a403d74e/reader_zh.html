@@ -14,18 +14,18 @@ pre{overflow-x:auto;background:#f5f5f5;padding:16px}
 </head>
 <body><div class="archive-page-nav" style="max-width:760px;margin:0 auto;padding:16px 20px 0;font-size:.82em;color:#6b6b6b;display:flex;flex-wrap:wrap;gap:4px 16px;justify-content:space-between;align-items:baseline"><span class="archive-links"><a href="reader.html">English</a> · <a href="https://blog.palantir.com/windows-privilege-abuse-auditing-detection-and-defense-3078a403d74e" rel="noopener noreferrer" target="_blank">查看原文 ↗</a></span></div>
 <article><p>Windows 权限滥用：审计、检测与防御</p>
-<p><img alt="Palantir" src="https://miro.medium.com/v2/resize:fill:32:32/1*yFp1VmXHPcrYrYrDNlD_7A.png"/></p>
+<p></p>
 <p>Palantir</p>
 <p>关注</p>
 <p>10 分钟阅读 · 2019年1月30日</p>
-<p><img alt="clap" src="https://miro.medium.com/v2/resize:fit:700/1*AAjd0RtOe0OrDaE-ZPTAeA.png"/></p>
+<p><img alt="clap" onerror="this.onerror=null;this.src='https://miro.medium.com/v2/resize:fit:700/1*AAjd0RtOe0OrDaE-ZPTAeA.png'" src="../_assets/e9728bb1bc59d40b.png"/></p>
 <p><a href="https://docs.microsoft.com/en-us/windows/desktop/secauthz/privilege-constants">权限</a>是 Windows 中一项重要的原生安全控制机制。顾名思义，权限授予账户在操作系统内执行特权操作的权利：调试、模拟等。理解权限机制及攻击者如何滥用权限的防守者，能够提升自身的检测能力和攻击面收敛能力。</p>
 <p>在这篇博文中，我们将简要介绍权限，并分享关于检测和防止权限滥用的建议。我们将梳理防守者保护权限所需理解的关键概念，并提供一个示例，说明如何通过审计、检测策略和定向移除权限来提升安全性。</p>
 <h2>Windows 权限简介</h2>
 <p>权限是授予账户在操作系统内执行特权操作的权利。区分权限（适用于系统相关资源）和访问权限（适用于<a href="https://docs.microsoft.com/en-us/windows/desktop/secauthz/securable-objects">安全对象</a>）非常重要。微软在其<a href="https://docs.microsoft.com/en-us/windows/desktop/secauthz/privileges">访问控制文档</a>中提供了对 Windows 权限的详细说明。下面，我们将梳理一些最重要的概念，帮助您更好地防御权限滥用。</p>
 <h3>访问令牌</h3>
 <p><a href="https://docs.microsoft.com/en-us/windows/desktop/secauthz/access-tokens">访问令牌</a>是操作系统上托管的安全资源所有授权决策的基础。本地安全机构 (LSA) 将其授予已授权用户。访问令牌包含用户的安全标识符 (SID)、组 SID、权限、完整性级别以及其他与安全相关的信息。</p>
-<p><img alt="User Access Token and a Securable Object. Reference: Microsoft Security Principals Documentation" src="https://miro.medium.com/v2/resize:fit:700/1*LHWGRh9KnTCnJxijUlh-lQ.png"/></p>
+<p><img alt="User Access Token and a Securable Object. Reference: Microsoft Security Principals Documentation" onerror="this.onerror=null;this.src='https://miro.medium.com/v2/resize:fit:700/1*LHWGRh9KnTCnJxijUlh-lQ.png'" src="../_assets/1462823ba2a08f77.png"/></p>
 <p>用户访问令牌与安全对象。参考：《微软安全主体文档》</p>
 <p>用户创建的每个进程或线程都会继承其令牌的副本。在访问安全对象或在操作系统内执行特权操作时，系统使用此令牌执行访问检查。</p>
 <p>访问令牌可以表现为<em>主令牌</em>或<em>模拟令牌</em>。主令牌的功能如前所述，用于呈现进程或线程的默认安全信息。</p>
@@ -34,13 +34,13 @@ pre{overflow-x:auto;background:#f5f5f5;padding:16px}
 <p><a href="https://docs.microsoft.com/en-us/windows/desktop/secauthz/restricted-tokens">受限令牌</a>（也称为<em>过滤管理员令牌</em>）是主令牌或模拟令牌的子集，经过修改以控制权限或权限。受限访问令牌允许系统移除权限、添加拒绝访问控制条目或执行其他访问权限更改。</p>
 <p>假设在初始令牌创建过程中用户账户控制 (UAC) 正在运行，LSA 将尝试使用类似于 <a href="https://docs.microsoft.com/en-us/windows/desktop/api/securitybaseapi/nf-securitybaseapi-istokenrestricted">IsTokenRestricted 函数</a>的功能，识别用户是否是特权组的成员或已被授予敏感权限。存在受限 SID 将导致系统调用生成一个具有减少权限的新访问令牌。</p>
 <p>以下截图展示了受限访问令牌的示例：</p>
-<p><img alt="restricted token" src="https://miro.medium.com/v2/resize:fit:700/1*JsOrR1Axc_ReJv5mzClmFw.png"/></p>
+<p><img alt="restricted token" onerror="this.onerror=null;this.src='https://miro.medium.com/v2/resize:fit:700/1*JsOrR1Axc_ReJv5mzClmFw.png'" src="../_assets/2bcffa90a196782d.png"/></p>
 <p>尽管该用户是本地管理员，但未提权的 cmd.exe shell 携带的令牌仅限于极少数权限。当提权以管理员身份运行时，进程携带用户的主令牌，包含更长的权限列表：</p>
-<p><img alt="elevated token" src="https://miro.medium.com/v2/resize:fit:700/1*7xLSoBI7cVICpnjf3iGWIg.png"/></p>
+<p><img alt="elevated token" onerror="this.onerror=null;this.src='https://miro.medium.com/v2/resize:fit:700/1*7xLSoBI7cVICpnjf3iGWIg.png'" src="../_assets/40d216160a19899d.png"/></p>
 <p>也可以使用 Process Explorer 检查主令牌。以下截图显示了附加到未提权进程的受限访问令牌。</p>
-<p><img alt="Process Explorer restricted token" src="https://miro.medium.com/v2/resize:fit:553/1*CvsJ4OTkZiYC1dcZHGujzg.png"/></p>
+<p><img alt="Process Explorer restricted token" onerror="this.onerror=null;this.src='https://miro.medium.com/v2/resize:fit:553/1*CvsJ4OTkZiYC1dcZHGujzg.png'" src="../_assets/18412eedf1c27b98.png"/></p>
 <p>以下截图显示了附加到提权进程的主访问令牌：</p>
-<p><img alt="Process Explorer primary token" src="https://miro.medium.com/v2/resize:fit:651/1*gDar3TWC_6yFA4PhNSdClg.png"/></p>
+<p><img alt="Process Explorer primary token" onerror="this.onerror=null;this.src='https://miro.medium.com/v2/resize:fit:651/1*gDar3TWC_6yFA4PhNSdClg.png'" src="../_assets/d51cf7d42ed4c721.png"/></p>
 <h3>常被滥用的权限</h3>
 <p>微软提供了<a href="https://docs.microsoft.com/en-us/windows/desktop/secauthz/privilege-constants">概述 Windows 中权限常量的文档</a>。这些权限可以直接分配给用户，也可以通过组成员身份继承。虽然其中许多权限都可能被滥用，但在恶意软件和攻击者技术中，以下是最<a href="https://github.com/hatRiot/token-priv/blob/master/abusing_token_eop_1.0.txt">常被滥用</a>的权限常量：</p>
 <ul>
@@ -203,13 +203,13 @@ Service Request Information:
 <h3>测试与验证</h3>
 <p>部署到测试系统后，我们进行测试和验证演练，以识别任何负面影响或问题。利用源自 Windows 安全性的数据，我们对可能受影响的用户账户进行细粒度的白名单过滤。在测试阶段结束时，没有发现或归因于该更改的任何报告或问题。随后，我们可以将权限移除 GPO 应用于系统其余部分。</p>
 <p>下图是我们其中一台机器上的管理员命令提示符。请注意，即使与提权的 cmd.exe 进程相关联，令牌中也不再存在 SeDebugPrivilege：</p>
-<p><img alt="SeDebugPrivilege removed" src="https://miro.medium.com/v2/resize:fit:700/1*Pi67kPyY7YMHuyEyy_rDdw.png"/></p>
+<p><img alt="SeDebugPrivilege removed" onerror="this.onerror=null;this.src='https://miro.medium.com/v2/resize:fit:700/1*Pi67kPyY7YMHuyEyy_rDdw.png'" src="../_assets/b220366a4e1dd460.png"/></p>
 <p>结合使用 Windows 事件和基于主机的脚本，我们持续监控和跟踪 SeDebugPrivilege，直到我们验证整个系统已接收到更改且状态稳定。</p>
 <h3>问题与限制</h3>
 <p>最后，让我们讨论一下所讨论的权限移除技术的局限性。</p>
 <p>首先，并非所有易受滥用影响的权限都能被移除（例如 SeBackupPrivilege、SeImpersonatePrivilege 等）。因此，此技术应被视为纵深防御策略的众多层之一，而不是万灵药。</p>
 <p>其次，修改权限不会限制系统级账户。为了使操作系统及相关工具能够正常运行，这些权限是必需的且无法撤销。以下截图是 SYSTEM 用户主访问令牌关联权限的示例。此类操作会在检测和告警中被捕获，但值得一提的是，在系统上获取该权限并没有硬性阻断。</p>
-<p><img alt="SYSTEM token privileges" src="https://miro.medium.com/v2/resize:fit:700/1*Y8n8YsNSLEQEr3gnhM_3Jg.png"/></p>
+<p><img alt="SYSTEM token privileges" onerror="this.onerror=null;this.src='https://miro.medium.com/v2/resize:fit:700/1*Y8n8YsNSLEQEr3gnhM_3Jg.png'" src="../_assets/4690e7982e1eeb6c.png"/></p>
 <p>在此例中，管理员用户执行了 psexec 以 NT AUTHORITY\SYSTEM 身份生成 cmd.exe shell。请注意关联权限表中存在 SeDebugPrivilege。如果用户被授予其机器的管理员权限，将有多种机制可以绕过此安全控制。</p>
 <h2>结论</h2>
 <p>虽然所提出的技术本身无法阻止坚定的攻击者，但它是一项有价值的纵深防御控制措施，可以关闭自动化的恶意软件功能，并<a href="https://github.com/search?q=SeDebugPrivilege&amp;type=Code">破坏某些开箱即用的攻击者工具</a>。凭借对权限及攻击者如何滥用权限的理解，防守者可以为其系统开发并实施增强的检测和攻击面收敛能力。</p>

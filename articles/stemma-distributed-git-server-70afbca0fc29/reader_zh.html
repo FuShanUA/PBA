@@ -27,7 +27,7 @@ pre{overflow-x:auto;background:#f5f5f5;padding:16px}
 <p>我们很快就意识到，没有任何现成的 Git 解决方案（包括《Gitlab》、《GitHub》和《Gogs》）能够满足所有这些要求，因此我们决定构建自己的 Git 服务器：<strong>Stemma</strong>。（Palantir 有一个悠久的传统，由产品团队为新产品和工具命名。在这个案例中，Stemma 的命名是基于 Git 中的软件版本控制与文本考证中 stemma 概念之间的类比：stemma 是展示不同手稿版本之间关系的图表。）</p>
 <h2>分布式 Git 的架构</h2>
 <p>宏观上看，Stemma 的架构非常简单：多个无状态的 Stemma 节点提供基于 HTTP 的《Git 智能协议》服务。共享状态由存储后端维护，身份验证/授权则委托给专用的身份验证和授权服务。负载均衡和故障转移本质上就是为每个请求选择一个响应正常的节点。</p>
-<p><img alt="" src="https://miro.medium.com/v2/resize:fit:600/1*Bd3IwMbgTDlGpfAVitaKeQ.png"/></p>
+<p><img alt="" onerror="this.onerror=null;this.src='https://miro.medium.com/v2/resize:fit:600/1*Bd3IwMbgTDlGpfAVitaKeQ.png'" src="../_assets/6af28edef5cd2744.png"/></p>
 <p><strong>Git 数据模型</strong></p>
 <p>深入探讨一下，让我们来讨论 Stemma 节点与存储后端之间的交互。分布式 Git 仓库的状态是如何表示的？Stemma 节点又是如何与这种状态交互的？为了理解其中的复杂性和可选方案，我们将仔细研究 Git 的数据模型和通信协议。任何 Git 实现都必须管理可变数据和不可变数据的组合：</p>
 <p>《Git 对象》包括提交、树（即目录）和二进制大对象（即文件）。每个此类对象都由一个概率上唯一的哈希值标识。直观地说，Git 仓库的状态表示为一个提交图，每个提交通常指向一个由目录和文件对象组成的树。对象是不可变的，这意味着 Git 仓库中的每次修改都通过向对象图中添加具有不同全新哈希值的新对象来编码。</p>
@@ -40,7 +40,7 @@ pre{overflow-x:auto;background:#f5f5f5;padding:16px}
 </ul>
 <p>任何分布式 Git 实现面临的主要挑战都是在并发访问下管理可变数据（即引用和包文件）。有两种替代方法可以应对这一挑战：</p>
 <p><strong>架构 A：Git 服务器将不可变数据存储在分布式文件系统中，将可变数据存储在（分布式）事务数据库中。</strong></p>
-<p><img alt="" src="https://miro.medium.com/v2/resize:fit:400/1*J7s__YFQt_WfOBEbRbQ3iQ.png"/></p>
+<p><img alt="" onerror="this.onerror=null;this.src='https://miro.medium.com/v2/resize:fit:400/1*J7s__YFQt_WfOBEbRbQ3iQ.png'" src="../_assets/74ca2bac7e696acd.png"/></p>
 <p>由于 Git 对象通过唯一的哈希值存储，因此可以安全地将它们写入分布式文件系统，而无需过多担心读写冲突。引用和包文件的并发写入由具有适当原子性和隔离属性的数据库来管理。例如，《Google 内部的 Git 实现以 GFS（Google 文件系统）和 Bigtable 为支撑》。</p>
 <h2>获取 Palantir 的故事到您的收件箱</h2>
 <p>免费加入 Medium，获取此作者的最新动态。</p>
@@ -49,7 +49,7 @@ pre{overflow-x:auto;background:#f5f5f5;padding:16px}
 <p>订阅</p>
 <p>勾选以记住我，以便更快登录</p>
 <p><strong>架构 B：Git 代理将请求联合到一个由冗余的原生 Git 服务器组成的网络中。</strong></p>
-<p><img alt="" src="https://miro.medium.com/v2/resize:fit:500/1*4Ai-34jGgH5hm7dH5RsVRA.png"/></p>
+<p><img alt="" onerror="this.onerror=null;this.src='https://miro.medium.com/v2/resize:fit:500/1*4Ai-34jGgH5hm7dH5RsVRA.png'" src="../_assets/f3cbb1c69c8ee558.png"/></p>
 <p>只有当大多数副本仓库确认后，代理才会确认请求。这种方法的主要挑战在于正确实现副本的故障转移、负载均衡和恢复。并发访问由每个 Git 从属仓库在本地处理。该模型由《GitHub 的 DGit》和《Git Ketch》实现。</p>
 <h2>基于 JGit 和 AtlasDB 的实现</h2>
 <p>由于架构 A 在概念和实现上的简洁性，我们决定基于架构 A 构建 Stemma。Stemma 站在开源巨人的肩膀上：首先，JGit 是 Git 协议的完整 Java 实现，并暴露了用于分布式存储实现的 DfsRepository 扩展点。其次，通过依赖最近开源的 AtlasDB 作为所有共享状态的分布式事务数据库层，我们能够将分布式系统的复杂性委托给一个现有的、经过充分测试的后端（这类似于 Google 决定将其 Git 实现建立在 GFS 和 Bigtable 之上）。AtlasDB API 提供了存储和查询表格数据及流数据的接口。Stemma 前者用于存储结构化元数据（例如，每个仓库的包文件 ID 列表和引用集合），后者用于包文件二进制大对象存储。在生产系统中，我们通常将 AtlasDB 部署在 Cassandra 集群之上，集群规模根据预期的性能和冗余要求进行配置。</p>

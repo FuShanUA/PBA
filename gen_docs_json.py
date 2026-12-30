@@ -7,6 +7,20 @@ from datetime import datetime, timezone
 ROOT = os.path.dirname(os.path.abspath(__file__))
 CONTENT_DIR = os.path.join(ROOT, "content", "docs")
 OUTPUT = os.path.join(ROOT, "data", "sources", "docs.json")
+MANIFEST = os.path.join(ROOT, "data", "docs_manifest.json")
+
+
+def retired_slugs():
+    """Pages the upstream site no longer serves; kept on disk, out of listings."""
+    if not os.path.isfile(MANIFEST):
+        return set()
+    try:
+        with open(MANIFEST, encoding="utf-8") as handle:
+            entries = json.load(handle).get("entries", {})
+        return {slug for slug, entry in entries.items()
+                if entry.get("status") == "retired"}
+    except Exception:
+        return set()
 
 def extract_h1(html):
     m = re.search(r'<h1[^>]*>(.*?)</h1>', html, re.DOTALL)
@@ -156,6 +170,7 @@ def disambiguate_titles(articles):
 
 def main():
     articles = []
+    retired = retired_slugs()
     for slug in sorted(os.listdir(CONTENT_DIR)):
         page_dir = os.path.join(CONTENT_DIR, slug)
         if not os.path.isdir(page_dir):
@@ -206,6 +221,11 @@ def main():
             "hp": f"content/docs/{slug}/page.html",
         }
         articles.append(article)
+
+    for article in articles:
+        if article["s"] in retired:
+            article["hidden"] = True
+            article["retired"] = True
 
     disambiguate_titles(articles)
 

@@ -33,7 +33,7 @@ article a:hover{text-decoration:underline}
 </style></head><body><div class="archive-page-nav" style="max-width:760px;margin:0 auto;padding:16px 20px 0;font-size:.82em;color:#6b6b6b;display:flex;flex-wrap:wrap;gap:4px 16px;justify-content:space-between;align-items:baseline"><span class="archive-links"><a href="reader.html">English</a> · <a href="https://blog.palantir.com/managing-elasticsearch-reindex-at-scale-performance-reliability-and-observability-cf948d0efd47" rel="noopener noreferrer" target="_blank">查看原文 ↗</a></span></div>
 <h1>大规模管理 Elasticsearch Reindex：性能、可靠性和可观察性</h1>
 <div class="meta">2026-06-08 · <a href="https://blog.palantir.com/managing-elasticsearch-reindex-at-scale-performance-reliability-and-observability-cf948d0efd47">Original →</a></div>
-<article><p><img alt="" height="365" loading="eager" src="https://miro.medium.com/v2/resize:fit:700/1*rDwvo_eXFC7GNW_3FE4B7Q.jpeg" width="700"/></p>
+<article><p><img alt="" height="365" loading="eager" onerror="this.onerror=null;this.src='https://miro.medium.com/v2/resize:fit:700/1*rDwvo_eXFC7GNW_3FE4B7Q.jpeg'" src="../_assets/35f7c11ac1a62813.jpg" width="700"/></p>
 <p><em>编者注：本文是探讨 Palantir 如何定制基础设施软件以实现大规模可靠运行的系列文章的第四篇。</em></p>
 <p><em>以下内容来自 Gotham 核心平台团队针对“基础”系列文章的客座投稿，该团队负责构建和维护 Gotham 生态系统内关键任务应用的基石。这篇博文由驻加州后端开发工程师 Kevin Liang 撰写，重点介绍了针对 Elasticsearch 重建索引机制的设计考量与改进——该机制旨在提供一种易用、高性能、可靠且可观测的方式，用于修复和重建后端应用的搜索索引。本文的目标有二：一是与广大技术社区分享我们的设计决策和经验教训；二是揭示在 Palantir 的 Gotham 核心平台团队中，一名侧重系统层面的后端工程师所负责的典型项目面貌。</em></p>
 <p>在 Palantir Gotham 中，搜索是使用频率最高的工作流之一。用户不断查询、过滤并深挖大型数据集，以发掘实体、追踪关联，并整合驱动关键任务运营决策的分析结果。在整个工作流的任何环节，无论底层数据图谱的规模或复杂度如何，他们都期望结果的呈现是秒出的。</p>
@@ -46,7 +46,7 @@ article a:hover{text-decoration:underline}
 </ul>
 <p>此后，我们将这个内部数据库客户端服务称为“文档存储库”。文档存储库服务于众多不同的客户端，每个客户端都有自己的一组<strong>模式</strong>（类似于数据库表）。每个<strong>模式</strong>声明了字段名称、类型、安全设置、文档结构布局，最关键的是，声明了字段是否以及如何通过所谓的映射被索引到 Elasticsearch 中。有些模式完全不建立索引；另一些则带有丰富的映射，以支持分面搜索、地理查询和日期范围过滤。你可以在其官方文档中阅读更多关于 Elasticsearch 映射的内容。</p>
 <p>下图的架构图扩充了我们在《防御性数据库》博文中使用的图表，展示了从各个应用后端到数据库、Elasticsearch 以及认证服务的数据流向。</p>
-<p><img alt="" height="1004" loading="lazy" src="https://miro.medium.com/v2/resize:fit:700/1*uXSJIuQGH0pWJ0OlVfLq4Q.jpeg" width="700"/></p>
+<p><img alt="" height="1004" loading="lazy" onerror="this.onerror=null;this.src='https://miro.medium.com/v2/resize:fit:700/1*uXSJIuQGH0pWJ0OlVfLq4Q.jpeg'" src="../_assets/6269bd0219b5fa73.jpg" width="700"/></p>
 <p>尽管 Palantir 的 <em>Foundations</em> 团队负责在我们多样化的部署集群中运维和交付 Elasticsearch 集群，但与该基础设施交互的服务也承担着高效、负责地使用集群并维护自身索引的责任。</p>
 <p>有时，服务也需要修复或重建 Elasticsearch 索引。当索引因映射变更或运维故障而过时或陷入不一致状态时，通常需要通过一个称为“重建索引”的流程来修复。</p>
 <ul>
@@ -67,13 +67,13 @@ article a:hover{text-decoration:underline}
 </ol>
 <h2>第一代重建索引机制</h2>
 <p>明确需求后，我们在文档存储库中实现了首个 Elasticsearch 重建索引机制。下图展示了针对特定模式进行重建索引的流程。</p>
-<p><img alt="" height="1004" loading="lazy" src="https://miro.medium.com/v2/resize:fit:700/1*Opj33xG7PdFSax-wZHURNA.jpeg" width="700"/></p>
+<p><img alt="" height="1004" loading="lazy" onerror="this.onerror=null;this.src='https://miro.medium.com/v2/resize:fit:700/1*Opj33xG7PdFSax-wZHURNA.jpeg'" src="../_assets/daa17287658cd5ef.jpg" width="700"/></p>
 <h2>影子索引</h2>
 <p>我们的示例应用必须在重建索引期间及之后持续处理搜索请求。维持重建索引期间服务活性的关键在于<strong>影子索引</strong>，它是同一 Elasticsearch 集群上针对同一模式的一个独立物理索引，具备所需的映射和设置。它一方面接收来自文档存储库客户端 API 的全部索引/取消索引请求，同时由重建索引机制进行数据回填。关键在于，影子索引此时还不提供读取服务。重建索引机制将创建一个影子索引：若当前索引以 <code>_a</code> 结尾，则新索引以 <code>_b</code> 为后缀（反之亦然），并在创建之初便设定好预期的映射与设置，随后从数据库回填文档。完成后，机制会将影子索引设为主索引，并丢弃先前的索引。</p>
 <p>搜索始终由主索引提供支持，而来自 API 的写入请求则同时双写到主索引和影子索引，以免丢失最新编辑。我们利用 Elasticsearch 提供的乐观并发控制原语（<code>version_type.external_gte</code>）来消除 API 与重建索引机制并发写入的冲突。</p>
 <p>至于读写请求的路由，我们没有直接引用物理索引的名称，而是在 <code>read</code>、<code>write</code> 和 <code>reindex</code> 代码路径中使用了 Elasticsearch 索引别名。别名到物理索引的映射仅在索引创建期间及重建索引操作后才进行设置或更改。</p>
 <p>下表说明了在重建索引的关键阶段，涉及影子索引 <code>_b</code> 和现有主索引 <code>_a</code> 的别名变更情况。在此示例中，<code>_b</code> 在重建索引开始时被创建并打上重建索引别名标签。<code>_a</code> 保留读取别名，而写入别名被移除。当重建索引的回填阶段完成后，<code>_b</code> 通过接管读写别名成为主索引，而 <code>_a</code> 则被删除。</p>
-<p><img alt="" height="142" loading="lazy" src="https://miro.medium.com/v2/resize:fit:700/1*dHfuC4QDLjtL2J8v4Shlrg.png" width="700"/></p>
+<p><img alt="" height="142" loading="lazy" onerror="this.onerror=null;this.src='https://miro.medium.com/v2/resize:fit:700/1*dHfuC4QDLjtL2J8v4Shlrg.png'" src="../_assets/26b1fc651a3739cc.png" width="700"/></p>
 <h2>编排重建索引</h2>
 <p>重建索引机制维护着一张模式级别的索引元数据表，用于追踪与重建索引作业运行相关的信息，例如某模式最后一次开始/成功/失败的时间，以及该模式是否处于排队、正在重建索引、正在中止或无需操作的状态。模式级别的索引元数据是重建索引机制内部协调的唯一事实来源。</p>
 <p>作为服务器上的后台任务运行，重建索引机制会定期扫描所有模式定义，将数据库中持久化的元数据与 Elasticsearch 集群上的实际索引状态进行比对，从而确定哪些模式需要处理：继续进行中的重建索引、启动下一个排队任务，或者在排队进行完整重建索引之前，先尝试修复不一致的模式索引（若修复不足以解决问题）。</p>
@@ -86,7 +86,7 @@ article a:hover{text-decoration:underline}
 <h2>并行化与异步处理</h2>
 <p>并行化在早期便被引入重建索引机制，因为从数据库读取文档分页和将其索引到搜索引擎都涉及显著的 I/O 等待。解决方案是一个由可配置线程池和有界暂存队列支撑的并行作业运行器。工作线程在每次迭代中动态承担两种角色之一：获取分页锁的线程将下一批记录提取到队列中，而发现锁被持有的线程则转而认领队列中的批次并执行索引工作。一个独立的守护线程会定期记录最早未完成批次的位置来快照进度，使作业在故障后能从断点恢复。这种设计构建了一条流水线，使得多个批次同时处于处理中——一些正从数据库读取，另一些正被索引——且无需显式的角色分配或阻塞重建索引循环。</p>
 <p>下图展示了并行作业运行器的设计。</p>
-<p><img alt="" height="1004" loading="lazy" src="https://miro.medium.com/v2/resize:fit:700/1*5sphL2YRqfBrX8Uhr5H_dg.jpeg" width="700"/></p>
+<p><img alt="" height="1004" loading="lazy" onerror="this.onerror=null;this.src='https://miro.medium.com/v2/resize:fit:700/1*5sphL2YRqfBrX8Uhr5H_dg.jpeg'" src="../_assets/b1cd40bcaae6d761.jpg" width="700"/></p>
 <h2>批次限制</h2>
 <p>为防止重建索引压垮文档存储库，我们在重建索引机制周围加入了多种速率和批次限制能力。单次重建索引运行在三个维度上受到限制：</p>
 <ul>
@@ -98,7 +98,7 @@ article a:hover{text-decoration:underline}
 <h2>故障安全</h2>
 <p>设想一下，如果文档存储库服务器在修改索引和别名的操作中途崩溃——比如在为物流应用启动或完成重建索引时——索引可能陷入破损状态，若不从零开始重启整个重建索引，便无法进行确定性恢复。为防范此情况，每个索引生命周期操作都被建模为细粒度的状态机：在向搜索引擎派发任何变更操作前，当前状态会持久化到数据库，且每个搜索引擎操作都设计为幂等的。若服务器在任意节点崩溃，它只需从最后持久化的状态恢复，并安全地重新执行待处理操作。</p>
 <p>下图所示的状态会被持久化在一张按集群、按模式划分的独立元数据表中，我们同时在该表中持久化当前主索引等关键参数以确保故障安全。</p>
-<p><img alt="" height="1004" loading="lazy" src="https://miro.medium.com/v2/resize:fit:700/1*J1HC3FbpelbACmLTAlMizg.jpeg" width="700"/></p>
+<p><img alt="" height="1004" loading="lazy" onerror="this.onerror=null;this.src='https://miro.medium.com/v2/resize:fit:700/1*J1HC3FbpelbACmLTAlMizg.jpeg'" src="../_assets/1bf730f1caf1f05c.jpg" width="700"/></p>
 <h2>日志？指标？还是诊断报告？全都要。</h2>
 <p>当后台进程悄无声息地重建包含数百万文档的索引时，可观测性是不可妥协的。Palantir 产品部署的多样化且往往受限的环境进一步意味着，不同形式的可观测性在各部署中的可行性和访问权限差异巨大。你无法在出问题时才去追溯祈求本来该有的可观测性。更不用说不同形式的可观测性各有优劣，而我们想要兼收并蓄。</p>
 <h3>日志：</h3>
@@ -124,11 +124,11 @@ article a:hover{text-decoration:underline}
 <p>我们决定将两个重建索引机制分开，各自基于与相关 Elasticsearch 集群绑定的元数据来编排重建索引。我们迄今为止在本文中探讨的<strong>主重建索引机制</strong>，与主集群协同工作，负责修复处理 API 请求的活跃索引。而新的<strong>迁移重建索引机制</strong>则对迁移集群进行回填，并为其成为新主集群做准备。与一个充斥着集群特定分支逻辑的单一重建索引机制相比，创建两个独立的机制使得配置、元数据管理、代码可读性和可观测性都更为简易。每个重建索引机制将拥有自身的配置：线程数、批次大小、内存限制、调度间隔等，并作为独立的后台任务运行，仅与各自的集群协同而非所有已连接的集群。</p>
 <p>每个重建索引机制应用不同的、针对各自用例量身定制的索引与别名演变：</p>
 <h3>主重建索引机制上的索引与别名演变（同上）</h3>
-<p><img alt="" height="114" loading="lazy" src="https://miro.medium.com/v2/resize:fit:700/1*2E_ayD2j1i9gsLYyW7pFOA.png" width="700"/></p>
+<p><img alt="" height="114" loading="lazy" onerror="this.onerror=null;this.src='https://miro.medium.com/v2/resize:fit:700/1*2E_ayD2j1i9gsLYyW7pFOA.png'" src="../_assets/155e522ea09a33e0.png" width="700"/></p>
 <h3>迁移重建索引机制上的索引与别名演变</h3>
-<p><img alt="" height="114" loading="lazy" src="https://miro.medium.com/v2/resize:fit:700/1*mHCIHK-nLlLcXjfRe0ezPg.png" width="700"/></p>
+<p><img alt="" height="114" loading="lazy" onerror="this.onerror=null;this.src='https://miro.medium.com/v2/resize:fit:700/1*mHCIHK-nLlLcXjfRe0ezPg.png'" src="../_assets/5e9b639e2668e486.png" width="700"/></p>
 <p>下图展示了为主集群进行重建索引时，与出于迁移目的进行跨集群重建索引时，相关集群上活跃索引的对比情况。</p>
-<p><img alt="" height="1004" loading="lazy" src="https://miro.medium.com/v2/resize:fit:700/1*-LHnaclGFXSO3zo2yAnDDw.jpeg" width="700"/></p>
+<p><img alt="" height="1004" loading="lazy" onerror="this.onerror=null;this.src='https://miro.medium.com/v2/resize:fit:700/1*-LHnaclGFXSO3zo2yAnDDw.jpeg'" src="../_assets/bb9d1030d4bb6276.jpg" width="700"/></p>
 <h2>罗马非一日建成</h2>
 <p>多年来，众多 Palantir 工程师通过为 Gotham 文档存储库服务中的重建索引机制贡献大量改进，致力于支持一流搜索体验。来自工程和运维两方面持续的经验教训，不断推动着 Elasticsearch 重建索引设备的改进。许多关于可观测性和日益主动的支持模式相同的经验教训，将为未来软件的设计提供参考——涵盖 Foundry、AIP、Gotham 和 Apollo 的开发工作——这些软件与 Palantir 的基础设施层交互。没有产品能臻于完美，但在 Palantir，我们力求从每次挑战和运维结果中汲取教训，将这些洞见作为燃料，进一步完善我们的产品。我们的承诺不仅是交付强大的功能，更是确保为用户提供最高水平的稳定性和可靠性。</p>
 <p>如果这听起来像你感兴趣的项目和影响力，请立即查看我们的开放职位：https://www.palantir.com/careers/open-positions/</p></article>

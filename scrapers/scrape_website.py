@@ -13,11 +13,13 @@ from playwright.sync_api import sync_playwright
 try:
     from .website_tags import TAG_ZH
     from .website_dates import build_date_counts, extract_page_publish_date
-    from .website_taxonomy import categorize_url, is_non_content_path, is_non_english_url, should_exclude
+    from .website_taxonomy import (categorize_url, is_non_content_path, is_non_english_url,
+                                   locale_only_paths, normalized_path, should_exclude)
 except ImportError:
     from website_tags import TAG_ZH
     from website_dates import build_date_counts, extract_page_publish_date
-    from website_taxonomy import categorize_url, is_non_content_path, is_non_english_url, should_exclude
+    from website_taxonomy import (categorize_url, is_non_content_path, is_non_english_url,
+                                  locale_only_paths, normalized_path, should_exclude)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CONTENT_DIR = os.path.join(ROOT, "content", "website")
@@ -558,6 +560,11 @@ def main():
             non_content_slugs.add(article["s"])
             article["hidden"] = True
             article.pop("pending", None)
+        elif article.get("hidden") and normalized_path(path) in locale_only_paths():
+            # A localized page with no English version is the only version of
+            # that content, so it is no longer hidden. User exclusions are
+            # untouched because this keys on the locale rule alone.
+            article.pop("hidden", None)
 
     approved_slugs = old_approved - non_content_slugs
     excluded_slugs = old_excluded | non_content_slugs

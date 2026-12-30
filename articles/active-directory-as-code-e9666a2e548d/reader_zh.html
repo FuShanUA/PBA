@@ -15,7 +15,7 @@ pre{overflow-x:auto;background:#f5f5f5;padding:16px}
 <body><div class="archive-page-nav" style="max-width:760px;margin:0 auto;padding:16px 20px 0;font-size:.82em;color:#6b6b6b;display:flex;flex-wrap:wrap;gap:4px 16px;justify-content:space-between;align-items:baseline"><span class="archive-links"><a href="reader.html">English</a> · <a href="https://blog.palantir.com/active-directory-as-code-e9666a2e548d" rel="noopener noreferrer" target="_blank">查看原文 ↗</a></span></div>
 <article>
 <h1>基础设施即代码的 Active Directory</h1>
-<p><img alt="Palantir" src="https://miro.medium.com/v2/resize:fill:32:32/1*yFp1VmXHPcrYrYrDNlD_7A.png"/></p>
+<p></p>
 <p><a href="https://palantir.medium.com/?source=post_page---byline--e9666a2e548d---------------------------------------">Palantir</a></p>
 <p>关注</p>
 <p>9 分钟阅读 · 2018年12月7日</p>
@@ -23,7 +23,7 @@ pre{overflow-x:auto;background:#f5f5f5;padding:16px}
 <p>2</p>
 <p>分享</p>
 <p>聆听</p>
-<p><a href="https://miro.medium.com/v2/resize:fit:700/1*RXuLu0f3Y51JzZVr_hS6dg.png"><img alt="图片" src="https://miro.medium.com/v2/resize:fit:700/1*RXuLu0f3Y51JzZVr_hS6dg.png"/></a></p>
+<p><a href="https://miro.medium.com/v2/resize:fit:700/1*RXuLu0f3Y51JzZVr_hS6dg.png"><img alt="图片" onerror="this.onerror=null;this.src='https://miro.medium.com/v2/resize:fit:700/1*RXuLu0f3Y51JzZVr_hS6dg.png'" src="../_assets/bcee681edea34286.png"/></a></p>
 <p>Windows 自动化过去常常困难重重，至少也算不上直截了当，主要表现为依赖疯狂右键的部署方式，而基于 API 的管理往往是被事后才想起来的补丁。但<em>时代正在变！</em>随着 DevOps 的兴起、Windows Server 2016 的发布以及 <a href="https://octoverse.github.com/projects#languages">PowerShell 生态的壮大</a>，<a href="https://github.com/Azure/azure-quickstart-templates">重新设计传统 Windows 基础设施的契机已经开启</a>。</p>
 <p>活动目录（AD）是较为普遍的基于 Windows 的系统之一，也是大多数企业环境的基石。对许多组织而言，它一直是在本地部署的。在 Palantir，我们 ❤️ 基础设施即代码（参见《堆栈溢出 Terraforming》和《门卫》），因此当受命在 AWS 中部署一套隔离、高可用且安全的 AD 基础设施时，我们开始探索如何将基础设施即代码实践应用于 AD。目标在于实现 AD 部署的自动化、可重复以及代码化配置。此外，我们希望将所有与补丁和配置管理相关的更新集成到 CI/CD 流水线中。</p>
 <p>本文将逐步介绍我们解决此问题的方法，概述整个部署过程，包括使用 Packer 构建 AD AMI、使用 Terraform 配置 AD 基础设施，以及在 Vault 中存储配置密钥。</p>
@@ -32,7 +32,7 @@ pre{overflow-x:auto;background:#f5f5f5;padding:16px}
 <p>我们的 AD 镜像是建立在标准 Windows 镜像之上的下游层，使用 Packer、Jenkins 和 AWS CodeBuild 构建的自定义流水线完成。基础镜像包含自定义的<a href="https://docs.microsoft.com/en-us/powershell/dsc/quickstart">期望状态配置</a>（DSC）模块，用于管理 Windows 的各类组件、自动扩缩组（ASG）生命周期钩子，最重要的是管理安全工具。通过在基础镜像中完成这些配置，无论镜像最终被如何使用，我们都能强制推行安全和最佳实践。</p>
 <h3>创建标准化的 AD 镜像</h3>
 <p>AD 镜像可以按实例生命周期的逻辑组件划分：初始镜像创建、实例引导启动以及下线清理。</p>
-<p><a href="https://miro.medium.com/v2/resize:fit:700/1*CiuiDn-A4ZYJkiZl3WZMsw.png"><img alt="图片" src="https://miro.medium.com/v2/resize:fit:700/1*CiuiDn-A4ZYJkiZl3WZMsw.png"/></a></p>
+<p><a href="https://miro.medium.com/v2/resize:fit:700/1*CiuiDn-A4ZYJkiZl3WZMsw.png"><img alt="图片" onerror="this.onerror=null;this.src='https://miro.medium.com/v2/resize:fit:700/1*CiuiDn-A4ZYJkiZl3WZMsw.png'" src="../_assets/7c725ae6dafcbfeb.png"/></a></p>
 <h3>镜像创建</h3>
 <p>通常的最佳实践是在初始构建阶段前置尽可能多的逻辑，因为此过程只需执行一次，而引导脚本则在每个实例上运行。但对于 AD 镜像而言，这点相关性不大，因为 AD 镜像通常比较轻量，包依赖极少。</p>
 <h3>期望状态配置（DSC）模块</h3>
@@ -87,7 +87,7 @@ NodeConfiguration -ConfigurationData $ConfigData
 </ul>
 <p>基于上述标准，我们最终选择使用 <a href="https://learn.hashicorp.com/vault/">Vault</a> 来存储大多数自动化过程中的密钥。我们进一步打造了一套自动化管理<a href="https://www.vaultproject.io/docs/concepts/policies.html">角色和策略</a>的生态系统，使我们能够大规模扩展的同时将管理开销降至最低。通过将 <a href="https://www.vaultproject.io/docs/auth/aws.html">Vault 与 AWS 的 IAM</a> 服务集成，我们可以轻松地为密钥赋予权限，并控制什么对象可以访问它们以及访问期限。加上适当的审计和控制，这给了我们两全其美的结果：自动化与安全的密钥管理。</p>
 <p>下图展示了 EC2 实例如何从 Vault 集群获取令牌，并使用该令牌获取密钥的示例：</p>
-<p><a href="https://miro.medium.com/v2/resize:fit:634/1*g8czro5Vi7yZ89kq6CWP4g.png"><img alt="图片" src="https://miro.medium.com/v2/resize:fit:634/1*g8czro5Vi7yZ89kq6CWP4g.png"/></a></p>
+<p><a href="https://miro.medium.com/v2/resize:fit:634/1*g8czro5Vi7yZ89kq6CWP4g.png"><img alt="图片" onerror="this.onerror=null;this.src='https://miro.medium.com/v2/resize:fit:634/1*g8czro5Vi7yZ89kq6CWP4g.png'" src="../_assets/21f1f47c72e28e4f.png"/></a></p>
 <p><strong>配置实例。</strong> AWS ASG 会自动执行其启动配置中指定的用户数据（通常是 PowerShell 脚本）。我们还可以选择将变量动态传递到脚本中，在启动时配置实例。例如，在这里我们设置了短域名和完整域名，并通过将它们作为 <code>bootstrap.ps1</code> 的参数来指定 Vault 端点：</p>
 <p>获取 Palantir 的故事到您的收件箱</p>
 <p>加入 Medium 免费获取此作者的更新。</p>
@@ -124,7 +124,7 @@ Write-Host "I get secrets from ${vaultaddress}"
 <p>生命周期中最后需要处理的部分是实例下线。在云中启动实例为我们带来了极大的灵活性，但我们也必须为节点不可避免的故障或用户主动发起的替换做好准备。发生这种情况时，我们会尝试尽可能优雅地终止实例。例如，我们可能需要转移灵活单主机操作（FSMO）角色并清理 DNS 条目。</p>
 <p>我们选择使用简单的计划任务来实现生命周期钩子，以检查实例在 ASG 中的状态。当状态被设置为 <code>Terminating:Wait</code> 时，我们运行清理逻辑并显式完成终止钩子。我们知道生命周期钩子并不能保证完成或触发（例如，当实例遭遇硬件故障时），因此如果您对一致性有要求，应该考虑实现外部的清理服务或在引导脚本中添加额外逻辑。</p>
 <h2>集大成：Terraforming 活动目录</h2>
-<p><a href="https://miro.medium.com/v2/resize:fit:586/1*O2b6epLQJCn5g5vVopMltA.png"><img alt="图片" src="https://miro.medium.com/v2/resize:fit:586/1*O2b6epLQJCn5g5vVopMltA.png"/></a></p>
+<p><a href="https://miro.medium.com/v2/resize:fit:586/1*O2b6epLQJCn5g5vVopMltA.png"><img alt="图片" onerror="this.onerror=null;this.src='https://miro.medium.com/v2/resize:fit:586/1*O2b6epLQJCn5g5vVopMltA.png'" src="../_assets/433461f0892e9231.png"/></a></p>
 <h3>引导基础架构</h3>
 <p>现在 Packer 配置已经完成，是时候使用 Terraform 配置我们的 AD 基础设施并部署 AMI 了。我们通过创建并调用一个 Terraform 模块来实现这一点，该模块会自动引导我们的新林。引导新林包括部署一个主域控制器（DC）作为 FSMO 角色持有者，然后更新 VPC 的 <a href="https://docs.aws.amazon.com/vpc/latest/userguide/VPC_DHCP_Options.html">DHCP 选项集</a>，以便实例能够解析 AD DNS。</p>
 <p>我们选择用于自动化 AD 林引导的设计模式是将流程分为两个不同的状态，只需在 Terraform 模块中更新所需变量（<code>lifecycle, configure_dhcp_os</code>）并应用它，即可在两者之间切换。</p>
